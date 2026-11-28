@@ -1,7 +1,7 @@
 import puppeteer from "puppeteer-core";
 import fs from "node:fs";
 
-const base = process.env.APP_URL || "http://127.0.0.1:4180";
+const base = process.env.APP_URL || "http://127.0.0.1:3000";
 const out = process.env.ARTIFACT_DIR || "/opt/cursor/artifacts";
 fs.mkdirSync(out, { recursive: true });
 

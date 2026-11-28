@@ -27,7 +27,7 @@ The phone is the source of truth. The ledger lives in IndexedDB and the app is a
 docker compose up --build
 ```
 
-No `.env` file and no API key are required. Then open [http://localhost:4180](http://localhost:4180).
+No `.env` file and no API key are required. Then open [http://localhost:3000](http://localhost:3000).
 
 Copy `.env.example` to `.env` only if you want the optional Sarvam voice:
 
@@ -45,14 +45,14 @@ npm test
 npm run dev
 ```
 
-The dev server runs at `http://localhost:4179`. `npm start` serves a production build on port 4180.
+The dev server runs at `http://localhost:4179`. `npm start` serves a production build on port 3000.
 
 ## Environment
 
 | Variable | Required | What it does |
 | --- | --- | --- |
 | `SARVAM_API_KEY` | No | Optional Sarvam AI key. The Node server proxies speech-to-text and text-to-speech. The browser never sees the key. Leave it empty and the app uses the Web Speech API. |
-| `PORT` | No | Port inside the container. Defaults to `4180`, which `docker-compose.yml` publishes. |
+| `PORT` | No | Port inside the container. Defaults to `3000`, which `docker-compose.yml` publishes. |
 
 ## Screens
 

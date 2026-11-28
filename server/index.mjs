@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(__dirname, "../dist");
-const port = Number(process.env.PORT || 4180);
+const port = Number(process.env.PORT || 3000);
 const sarvamKey = (process.env.SARVAM_API_KEY || "").trim();
 
 const TYPES = {

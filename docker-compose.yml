@@ -2,8 +2,8 @@ services:
   voice-khata:
     build: .
     ports:
-      - "4180:4180"
+      - "3000:3000"
     environment:
-      PORT: "4180"
+      PORT: "3000"
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
     restart: unless-stopped
