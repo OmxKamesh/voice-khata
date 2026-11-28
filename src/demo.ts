@@ -3,7 +3,9 @@ import { kolkataShift } from "./time";
 
 /** A full dukaan, dated from `now`, so the morning briefing and top-seller look alive. */
 export function buildDemo(now = Date.now()): Snapshot {
-  const at = (day: number, hour: number, minute = 0) => kolkataShift(now, day, hour, minute);
+  // Never date a demo row in the future (e.g. "today 12:00" when the demo is loaded at 10 AM),
+  // so the shopkeeper's own new entry is always the latest one and "undo" removes it.
+  const at = (day: number, hour: number, minute = 0) => Math.min(kolkataShift(now, day, hour, minute), now - 5 * 60_000);
   return {
     shopName: "Lakshmi Kirana",
     lang: "hi-IN",
