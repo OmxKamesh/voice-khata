@@ -1,0 +1,30 @@
+{
+  "name": "voice-khata",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4180",
+    "test": "vitest run",
+    "start": "node server/index.mjs"
+  },
+  "dependencies": {
+    "@fontsource/noto-sans": "^5.2.5",
+    "@fontsource/noto-sans-bengali": "^5.2.5",
+    "@fontsource/noto-sans-devanagari": "^5.2.5",
+    "idb": "^8.0.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "puppeteer-core": "^24.8.2",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.3"
+  }
+}
