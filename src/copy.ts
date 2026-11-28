@@ -3,6 +3,7 @@ import { balanceFor } from "./interpret";
 import { formatNum } from "./money";
 import { formatDay } from "./time";
 import { inWords, LARGE_AMOUNT, LARGE_QTY } from "./words";
+import { nextStepLine } from "./guide";
 import { shopStats } from "./stats";
 import type { Lang, Snapshot } from "./types";
 
@@ -99,7 +100,7 @@ export function briefingSpeech(snap: Snapshot, lang: Lang, now = Date.now()): st
   const top = stats.top
     ? L3(lang, `Is hafte sabse zyada ${stats.top.name} bika, ${n(stats.top.qty)} ${stats.top.unit}.`, `Ei hafte sobcheye beshi ${stats.top.name} bikri hoyeche, ${n(stats.top.qty)} ${stats.top.unit}.`, `Top seller this week: ${stats.top.name}, ${n(stats.top.qty)} ${stats.top.unit}.`)
     : "";
-  return [head, low, slow, dues, top].filter(Boolean).join(" ");
+  return [head, low, slow, dues, top, nextStepLine(snap, lang, now)].filter(Boolean).join(" ");
 }
 
 /** Prefilled WhatsApp reminder for one customer, in the language they were first spoken about in. */

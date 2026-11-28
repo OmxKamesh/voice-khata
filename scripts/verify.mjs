@@ -16,6 +16,7 @@ await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
 const errors = [];
 page.on("pageerror", (err) => errors.push(String(err)));
 
+await page.evaluateOnNewDocument(() => localStorage.setItem("vk-guided", "1"));
 await page.goto(base, { waitUntil: "networkidle0" });
 await page.waitForSelector("[data-testid=listen-button]");
 const homeText = await page.$eval("h1", (el) => el.textContent || "");

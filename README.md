@@ -179,3 +179,7 @@ npm test
 - The parser covers the command list above, including mixed Hindi-English and Bengali shop speech. It is not a general conversation model.
 - Listening in Chrome needs the browser speech service. Saving, reading the khata, and the typed fallback work offline after the app has loaded once.
 - There is no multi-phone sync. Export is the morning briefing on WhatsApp, opened by the shopkeeper.
+
+## Guide-first (Madad)
+
+On first open the app does not wait blank. It explains what it can do (udhaar, payment, stock, questions, morning briefing, with example phrases), asks "Aapki sabse badi problem kya hai?", then states the main problem from the shop data and the next step (for example "Ramesh ka 4,450 rupaye 2 din se baaki hai. Reminder bhejein?"), and asks "Koi aur problem hai?". The **Madad** button on the home screen opens it again. The morning briefing now ends with one "Aaj ka pehla kaam" line. Logic is in `src/guide.ts`, the screen in `src/screens/Guide.tsx`, tests in `tests/guide.test.ts`. Works offline with the demo shop.

@@ -30,6 +30,7 @@ export function Home({
   onSubmit,
   onListen,
   onChip,
+  onHelp,
   onPlayNote,
   onNoteAgain,
   onDiscardNote,
@@ -50,6 +51,7 @@ export function Home({
   onSubmit: () => void;
   onListen: () => void;
   onChip: (kind: ChipKind) => void;
+  onHelp: () => void;
   onPlayNote: (note: VoiceNote) => void;
   onNoteAgain: (note: VoiceNote) => void;
   onDiscardNote: (note: VoiceNote) => void;
@@ -65,7 +67,12 @@ export function Home({
           <p className="eyebrow">{shop}</p>
           <h1>{t(lang, "app")}</h1>
         </div>
-        <p className="saved">{t(lang, "saved")}</p>
+        <div className="top-right">
+          <button type="button" className="help-btn" data-testid="help-button" onClick={onHelp}>
+            {lang === "en-IN" ? "Help" : "Madad"}
+          </button>
+          <p className="saved">{t(lang, "saved")}</p>
+        </div>
       </header>
 
       <div className="due-card">

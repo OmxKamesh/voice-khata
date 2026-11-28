@@ -31,6 +31,8 @@ import { formatINR, formatQty, uid } from "./money";
 import { matchByName } from "./parser/match";
 import { parseUtterance } from "./parser/parse";
 import { Briefing } from "./screens/Briefing";
+import { Guide, type GuideStep } from "./screens/Guide";
+import { guideDone, guideIntro, guideMore, guideNoMore, guideProblems, guideQuestion } from "./guide";
 import { Home, type ChipKind } from "./screens/Home";
 import { Khata } from "./screens/Khata";
 import { Settings } from "./screens/Settings";
@@ -74,6 +76,7 @@ export function App() {
   const [partial, setPartial] = useState("");
   const [speechOk, setSpeechOk] = useState(true);
   const [toast, setToast] = useState("");
+  const [guide, setGuide] = useState<GuideStep | null>(null);
   const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
 
   const stopRef = useRef<{ stop: () => void } | null>(null);
@@ -93,7 +96,14 @@ export function App() {
 
   useEffect(() => {
     loadSnapshot()
-      .then(setSnap)
+      .then((loaded) => {
+        setSnap(loaded);
+        // First open: guide the shopkeeper before waiting for a command.
+        if (localRead("vk-guided") !== "1") {
+          localWrite("vk-guided", "1");
+          setGuide({ step: "intro" });
+        }
+      })
       .catch(() => setToast("Khata nahi khula."));
     void listNotes().then(setNotes).catch(() => undefined);
     setSpeechOk(canListen());
@@ -121,6 +131,28 @@ export function App() {
   const lang: Lang = langMode === "auto" ? replyLang : langMode;
   const listenLang: Lang = langMode === "auto" ? (replyLang === "bn-IN" ? "bn-IN" : "hi-IN") : langMode;
   const stats = shopStats(snap);
+  const guideProblemList = guideProblems(snap, lang);
+
+  // Guide-first: say each step out loud as it opens (nothing waits on the voice).
+  const guideKey = guide ? (guide.step === "problem" || guide.step === "more" ? `${guide.step}${guide.index}` : guide.step) : "";
+  useEffect(() => {
+    if (!guide) return;
+    let text = "";
+    if (guide.step === "intro") text = guideIntro(lang);
+    else if (guide.step === "ask") text = guideQuestion(lang);
+    else if (guide.step === "problem") {
+      const p = guideProblemList[guide.index] ?? guideProblemList[0];
+      text = `${p.problem} ${p.next}`;
+    } else text = guideMore(lang);
+    void say(text, lang);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guideKey]);
+
+  function closeGuide(spoken?: "done" | "nomore") {
+    stopSpeaking();
+    setGuide(null);
+    if (spoken) void say(spoken === "nomore" ? guideNoMore(lang) : guideDone(lang), lang);
+  }
 
   // Back online with voice notes waiting: transcribe them (Sarvam) or ask the owner to say them again.
   const notesRef = useRef(notes);
@@ -450,6 +482,7 @@ export function App() {
                 onHeard(text);
               }}
               onListen={toggleListen}
+              onHelp={() => setGuide({ step: "intro" })}
               onChip={onChip}
               onPlayNote={playNote}
               onNoteAgain={(note) => void noteAgain(note)}
@@ -533,7 +566,10 @@ export function App() {
             if (listening) stopListening();
           }}
         />
-        {pending ? (
+        {guide ? (
+          <Guide lang={lang} snap={snap} state={guide} problems={guideProblemList} onStep={setGuide} onClose={closeGuide} />
+        ) : null}
+        {pending && !guide ? (
           <PendingSheet
             pending={pending}
             snap={snap}
