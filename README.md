@@ -2,7 +2,7 @@
 
 Voice Khata is a voice-first ledger for a small Indian shop: udhaar (credit), payments, and stock. The shopkeeper talks the way they already talk at the counter, in Hindi, Hinglish, Bengali or Indian English. The app reads the line back in one sentence and writes it only after a spoken **haan** or a tap.
 
-**Demo video:** https://youtu.be/jNLKWr-NkVg
+**Demo video:** https://youtu.be/Dba4CHOp8nM
 
 Built for the Scaler × Wispr Flow Hackathon, Round 2. Theme: **Livelihoods and small business**.
 
