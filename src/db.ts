@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { buildDemo } from "./demo";
-import type { Customer, Lang, LedgerEntry, Snapshot, StockItem, StockMove } from "./types";
+import type { Customer, Lang, LedgerEntry, Snapshot, StockItem, StockMove, VoiceNote } from "./types";
 import { EMPTY_SNAPSHOT } from "./types";
 
 interface KhataDB extends DBSchema {
@@ -9,19 +9,23 @@ interface KhataDB extends DBSchema {
   items: { key: string; value: StockItem };
   moves: { key: string; value: StockMove };
   meta: { key: string; value: string };
+  notes: { key: string; value: VoiceNote };
 }
 
 let dbPromise: Promise<IDBPDatabase<KhataDB>> | null = null;
 
 function getDb() {
   if (!dbPromise) {
-    dbPromise = openDB<KhataDB>("voice-khata", 1, {
-      upgrade(db) {
-        db.createObjectStore("customers", { keyPath: "id" });
-        db.createObjectStore("entries", { keyPath: "id" });
-        db.createObjectStore("items", { keyPath: "id" });
-        db.createObjectStore("moves", { keyPath: "id" });
-        db.createObjectStore("meta");
+    dbPromise = openDB<KhataDB>("voice-khata", 2, {
+      upgrade(db, oldVersion) {
+        if (oldVersion < 1) {
+          db.createObjectStore("customers", { keyPath: "id" });
+          db.createObjectStore("entries", { keyPath: "id" });
+          db.createObjectStore("items", { keyPath: "id" });
+          db.createObjectStore("moves", { keyPath: "id" });
+          db.createObjectStore("meta");
+        }
+        if (oldVersion < 2) db.createObjectStore("notes", { keyPath: "id" });
       },
     });
   }
@@ -138,9 +142,52 @@ export async function undoMove(id: string): Promise<void> {
   move.undone = true;
   const item = await db.get("items", move.itemId);
   if (item) {
-    const delta = move.direction === "in" ? -move.qty : move.qty;
+    const base = move.baseQty ?? move.qty;
+    const delta = move.direction === "in" ? -base : base;
     item.qty = Math.round((item.qty + delta) * 100) / 100;
     await db.put("items", item);
   }
   await db.put("moves", move);
+}
+
+/** Change the quantity of a stock move and adjust the item by the difference. */
+export async function setMoveQty(id: string, qty: number): Promise<void> {
+  const db = await getDb();
+  const move = await db.get("moves", id);
+  if (!move || move.undone) return;
+  const oldBase = move.baseQty ?? move.qty;
+  const ratio = move.qty ? oldBase / move.qty : 1;
+  const newBase = Math.round(qty * ratio * 100) / 100;
+  const item = await db.get("items", move.itemId);
+  if (item) {
+    const sign = move.direction === "in" ? 1 : -1;
+    item.qty = Math.round((item.qty + sign * (newBase - oldBase)) * 100) / 100;
+    await db.put("items", item);
+  }
+  move.qty = qty;
+  move.baseQty = newBase;
+  await db.put("moves", move);
+}
+
+export async function setItemPerUnit(id: string, unit: string, per: number): Promise<void> {
+  const db = await getDb();
+  const item = await db.get("items", id);
+  if (!item) return;
+  item.perUnit = { ...(item.perUnit ?? {}), [unit]: per };
+  await db.put("items", item);
+}
+
+export async function addNote(note: VoiceNote): Promise<void> {
+  const db = await getDb();
+  await db.put("notes", note);
+}
+
+export async function listNotes(): Promise<VoiceNote[]> {
+  const db = await getDb();
+  return (await db.getAll("notes")).sort((a, b) => a.createdAt - b.createdAt);
+}
+
+export async function deleteNote(id: string): Promise<void> {
+  const db = await getDb();
+  await db.delete("notes", id);
 }

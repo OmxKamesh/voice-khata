@@ -1,14 +1,19 @@
 import { useState } from "react";
 import { t } from "../i18n";
 import { formatINR } from "../money";
+import { khataSpeech } from "../copy";
 import { customerBalance } from "../stats";
 import { formatDay } from "../time";
 import type { Lang, Snapshot } from "../types";
 
-export function Khata({ lang, snap }: { lang: Lang; snap: Snapshot }) {
+export function Khata({ lang, snap, onSpeak }: { lang: Lang; snap: Snapshot; onSpeak: (text: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const rows = snap.customers
-    .map((customer) => ({ customer, balance: customerBalance(customer.id, snap.entries) }))
+    .map((customer) => ({
+      customer,
+      balance: customerBalance(customer.id, snap.entries),
+      lastAt: snap.entries.filter((e) => e.customerId === customer.id && !e.undone).reduce((m, e) => Math.max(m, e.createdAt), 0),
+    }))
     .sort((a, b) => b.balance - a.balance || a.customer.name.localeCompare(b.customer.name));
 
   if (!rows.length) return <section className="screen"><p className="empty">{t(lang, "emptyKhata")}</p></section>;
@@ -51,10 +56,20 @@ export function Khata({ lang, snap }: { lang: Lang; snap: Snapshot }) {
         <ul className="list" data-testid="ledger-list">
           {rows.map((row) => (
             <li key={row.customer.id}>
-              <button type="button" className="row-btn" onClick={() => setOpen(row.customer.id)}>
+              <button
+                type="button"
+                className="row-btn"
+                onClick={() => {
+                  setOpen(row.customer.id);
+                  onSpeak(khataSpeech(snap, row.customer.id, lang));
+                }}
+              >
                 <div>
                   <strong>{row.customer.name}</strong>
-                  <small>{row.balance > 0 ? t(lang, "owes") : t(lang, "settled")}</small>
+                  <small>
+                    {row.balance > 0 ? t(lang, "owes") : t(lang, "settled")}
+                    {row.lastAt ? ` · ${formatDay(row.lastAt, lang)}` : ""}
+                  </small>
                 </div>
                 <b className={row.balance > 0 ? "debt" : "paid"}>{row.balance > 0 ? formatINR(row.balance) : "✓"}</b>
               </button>

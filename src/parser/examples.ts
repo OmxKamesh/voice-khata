@@ -67,6 +67,28 @@ export const SPEC_EXAMPLES: SpecExample[] = [
   { text: "Ramesh ka udhaar char sau kar do", intent: "correct", amount: 400, name: "Ramesh" },
   { text: "amount do hazaar nahi saadhe char sau tha", intent: "correct", amount: 450 },
 
+  // The eight utterances listed in product-spec-full.txt
+  { text: "Ramesh ji ko 450 rupaye ka saman udhaar diya.", intent: "udhaar", amount: 450, name: "Ramesh ji" },
+  { text: "Ramesh ji ne 200 rupaye vapas kiye.", intent: "payment", amount: 200, name: "Ramesh ji" },
+  { text: "Parle-G ke 10 carton aaye.", intent: "stock_in", item: "Parle-G", qty: 10, unit: "carton", direction: "in" },
+  { text: "Parle-G ke 4 packets bik gaye.", intent: "stock_out", item: "Parle-G", qty: 4, unit: "packet", direction: "out" },
+  { text: "Is hafte sabse zyada kya bika?", intent: "query_top" },
+  { text: "Kiska paisa baaki hai?", intent: "query_dues" },
+  { text: "Subah ki briefing sunao.", intent: "briefing" },
+  { text: "Last wali entry hatao", intent: "undo" },
+  { text: "Galat hai, 350 kar do.", intent: "correct", amount: 350 },
+  // Same lines in Devanagari and Bengali script
+  { text: "रमेश जी ने 200 रुपये वापस किए", intent: "payment", amount: 200, name: "Ramesh ji" },
+  { text: "पारले-जी के 10 कार्टन आए", intent: "stock_in", qty: 10, unit: "carton", direction: "in" },
+  { text: "पारले-जी के 4 पैकेट बिक गए", intent: "stock_out", qty: 4, unit: "packet", direction: "out" },
+  { text: "किसका पैसा बाकी है", intent: "query_dues" },
+  { text: "सुबह की ब्रीफिंग सुनाओ", intent: "briefing" },
+  { text: "পার্লে জি ১০ কার্টন এসেছে", intent: "stock_in", qty: 10, unit: "carton", direction: "in" },
+  { text: "রমেশ দুশো টাকা ফেরত দিয়েছে", intent: "payment", amount: 200, name: "Ramesh" },
+  { text: "শেষ এন্ট্রি মুছে দাও", intent: "undo" },
+  { text: "সকালের ব্রিফিং শোনাও", intent: "briefing" },
+  { text: "Delete the last entry", intent: "undo" },
+
   { text: "haan", intent: "yes" },
   { text: "theek hai", intent: "yes" },
   { text: "nahi", intent: "no" },

@@ -50,12 +50,12 @@ const YES = new Set([
 
 const NO = new Set(["nahi", "no", "nope", "na", "galat", "cancel"]);
 
-const UNITS = new Set(["packet", "kilo", "piece", "litre", "liter", "dozen", "bottle", "peti", "daba", "box"]);
+const UNITS = new Set(["carton", "packet", "kilo", "piece", "litre", "liter", "dozen", "bottle", "peti", "daba", "box"]);
 
 const IN_VERBS = new Set(["aaya", "aaye", "aayi", "aya", "eseche", "elo", "jodo", "jod", "came", "received", "added", "add", "kharida"]);
-const OUT_VERBS = new Set(["bika", "becha", "bech", "sold", "khatam", "nikla", "gaya", "gayi", "out"]);
+const OUT_VERBS = new Set(["bik", "biki", "bike", "bika", "becha", "bech", "sold", "khatam", "nikla", "gaya", "gayi", "out"]);
 
-const PAYMENT_WORDS = new Set(["diye", "diya", "jama", "wasool", "paid", "pay", "dilo", "diyeche"]);
+const PAYMENT_WORDS = new Set(["wapas", "lautaye", "lautaya", "chukaya", "chukaye", "returned", "diye", "diya", "jama", "wasool", "paid", "pay", "dilo", "diyeche"]);
 
 const NAME_STOP = new Set([
   "udhaar", "likh", "kar", "de", "dena", "diye", "diya", "pay", "paid", "payment", "jama",
@@ -71,6 +71,8 @@ const NAME_STOP = new Set([
   "packets", "owe", "does", "much", "how", "rupee", "rupees", "credit", "into", "my",
   "kiya", "kiye", "gaya", "gayi", "nikla", "bech", "sold", "came", "litre", "liter",
   "bottle", "dozen", "box", "peti", "daba", "unit", "qty", "quantity",
+  "wapas", "galat", "galti", "wrong", "wali", "kiska", "kiske", "kinka", "kinke", "paisa", "saman",
+  "carton", "lautaye", "lautaya", "chukaya", "chukaye", "returned", "delete", "remove", "bik", "biki",
 ]);
 
 const PARTICLES = new Set(["ko", "ne", "pe", "par", "for"]);
@@ -188,7 +190,7 @@ export function parseUtterance(transcript: string): ParseResult {
 
   if (YES.has(normalized)) return empty("yes", 0.95);
   if (NO.has(normalized)) return empty("no", 0.95);
-  if (normalized === "undo") return empty("undo", 0.95);
+  if (normalized === "undo" || (tokens.includes("undo") && !amounts.length)) return empty("undo", 0.95);
 
   const question = /\b(kaun|kitna|koto|kya|who|what|sabse|sobcheye)\b/.test(normalized);
 
@@ -197,7 +199,7 @@ export function parseUtterance(transcript: string): ParseResult {
     return empty("query_balance", name ? 0.9 : 0.7, { name }, name ? [] : ["customer"]);
   }
 
-  if (/\b(kaun|who|kader)\b/.test(normalized) && /\b(baki|udhaar|paise|owe|owes|dene|taka|money)\b/.test(normalized)) {
+  if (/\b(kaun|who|kader|kiska|kiske|kinka|kinke)\b/.test(normalized) && /\b(baki|udhaar|paise|paisa|owe|owes|dene|taka|money|due|dues)\b/.test(normalized)) {
     return empty("query_dues", 0.9);
   }
   if (normalized === "who owes" || normalized === "who owes money") return empty("query_dues", 0.9);
@@ -212,7 +214,8 @@ export function parseUtterance(transcript: string): ParseResult {
 
   if (
     /\b(morning briefing|subah ka hisaab|aaj ka hisaab|ajker hisaab|hisaab sunao|hisaab bolo)\b/.test(normalized) ||
-    normalized === "briefing" ||
+    /\bbriefing\b/.test(normalized) ||
+    (/\bsubah\b/.test(normalized) && /\b(sunao|bolo|batao|report)\b/.test(normalized)) ||
     normalized === "morning" ||
     (/\bhisaab\b/.test(normalized) && /\b(sunao|bolo|subah|morning|aaj)\b/.test(normalized))
   ) {
@@ -226,8 +229,10 @@ export function parseUtterance(transcript: string): ParseResult {
     /\b(udhaar|amount|baki)\b/.test(normalized) &&
     amounts.length > 0;
   const correctWord = /^(correct|badal|sudharo)\b/.test(normalized) || /\bcorrection\b/.test(normalized);
+  const correctByGalat = /\b(galat|galti|wrong)\b/.test(normalized) && amounts.length > 0;
+  const correctLast = /\b(last|pichli|pichla|entry)\b/.test(normalized) && /\b(kar|nahi|change|tha)\b/.test(normalized) && amounts.length > 0;
 
-  if (correctByReplace || correctByKar || correctWord) {
+  if (correctByReplace || correctByKar || correctWord || correctByGalat || correctLast) {
     const amount = amounts[amounts.length - 1];
     const { name } = extractNameAndNote(tokens, spans);
     const missing = amount === undefined ? ["amount"] : [];

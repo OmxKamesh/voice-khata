@@ -8,6 +8,49 @@ const DEV_DIGITS = "०१२३४५६७८९";
 const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
 
 const NATIVE: [string, string][] = [
+  ["बिक गए", " bika "],
+  ["बिक गये", " bika "],
+  ["बिक गया", " bika "],
+  ["बिक गई", " bika "],
+  ["बिके", " bika "],
+  ["बिकी", " bika "],
+  ["किसका", " kiska "],
+  ["किसके", " kiske "],
+  ["किनका", " kinka "],
+  ["पैसा", " paisa "],
+  ["ब्रीफिंग", " briefing "],
+  ["ब्रिफिंग", " briefing "],
+  ["कार्टन", " carton "],
+  ["कार्टून", " carton "],
+  ["आखिरी", " last "],
+  ["लास्ट", " last "],
+  ["वाली", " wali "],
+  ["किए", " kiye "],
+  ["किये", " kiye "],
+  ["किया", " kiya "],
+  ["सामान", " saman "],
+  ["একশো", " ek sau "],
+  ["একশ", " ek sau "],
+  ["দুশো", " dui sau "],
+  ["দুশ", " dui sau "],
+  ["তিনশো", " teen sau "],
+  ["তিনশ", " teen sau "],
+  ["পাঁচশ", " paanch sau "],
+  ["ছশো", " chhe sau "],
+  ["সাতশো", " saat sau "],
+  ["আটশো", " aath sau "],
+  ["নশো", " nau sau "],
+  ["সকালের", " subah "],
+  ["ব্রিফিং", " briefing "],
+  ["শোনাও", " sunao "],
+  ["কার্টন", " carton "],
+  ["এন্ট্রি", " entry "],
+  ["মুছে দাও", " undo "],
+  ["মুছে ফেলো", " undo "],
+  ["ফেরত", " wapas "],
+  ["জমা", " jama "],
+  ["ভুল", " galat "],
+  ["শেষ", " last "],
   ["गलत हो गया", " undo "],
   ["ठीक है", " theek hai "],
   ["लिख दो", " likh "],
@@ -155,6 +198,14 @@ const NATIVE: [string, string][] = [
 ];
 
 const ROMAN: [string, string][] = [
+  ["delete the last entry", "undo"],
+  ["remove the last entry", "undo"],
+  ["delete last entry", "undo"],
+  ["remove last entry", "undo"],
+  ["bik gaye", "bika"],
+  ["bik gaya", "bika"],
+  ["bik gayi", "bika"],
+  ["bik gye", "bika"],
   ["galat ho gaya wapas karo", "undo"],
   ["galat ho gaya vapas karo", "undo"],
   ["pichli entry hata do", "undo"],
@@ -385,6 +436,13 @@ function foldRoman(input: string): string {
   s = s.replace(/\b(bees|bis)\b/g, "bees");
   s = s.replace(/\b(gyarah|gyara)\b/g, "gyarah");
   s = s.replace(/\b(baaki|baqi|bakaya)\b/g, "baki");
+  s = s.replace(/\b(vapas|vaapas|waapas|pherot|ferot|pherat|ferat)\b/g, "wapas");
+  // Roman Bengali hundreds: "dusho" = 200, "charsho" = 400, "pachsho" = 500
+  const BN_HUNDREDS: Record<string, string> = { ek: "ek", du: "do", dui: "do", tin: "teen", char: "char", pach: "paanch", panch: "paanch", chho: "chhe", sat: "saat", at: "aath", no: "nau" };
+  s = s.replace(/\b(ek|dui|du|tin|char|pach|panch|chho|sat|at|no)\s?(sho|shoh|show)\b/g, (_m, n: string) => `${BN_HUNDREDS[n]} sau`);
+  s = s.replace(/\b(ponchash|ponchas|panchash)\b/g, "pachaas");
+  s = s.replace(/\b(cartons|karton|kartoon|cartoon)\b/g, "carton");
+  s = s.replace(/\b(zyaada|jyada|jyaada|jada)\b/g, "zyada");
   s = s.replace(/\b(hisaab|hisab)\b/g, "hisaab");
   s = s.replace(/\b(theek|thik)\b/g, "theek");
   s = s.replace(/\b(haan|haa|han)\b/g, "haan");

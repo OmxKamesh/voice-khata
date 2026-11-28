@@ -6,18 +6,21 @@ import {
   putItem,
   putMove,
   setEntryAmount,
+  setItemPerUnit,
+  setMoveQty,
   undoMove,
 } from "./db";
 import type { Draft } from "./interpret";
 import { uid } from "./money";
+import type { Lang } from "./types";
 
-export async function commitDraft(draft: Draft): Promise<void> {
+export async function commitDraft(draft: Draft, lang?: Lang): Promise<void> {
   const now = Date.now();
   if (draft.kind === "udhaar" || draft.kind === "payment") {
     let customerId = draft.customerId;
     if (!customerId) {
       customerId = uid();
-      await putCustomer({ id: customerId, name: draft.customerName, createdAt: now });
+      await putCustomer({ id: customerId, name: draft.customerName, createdAt: now, lang });
     }
     await putEntry({
       id: uid(),
@@ -44,13 +47,16 @@ export async function commitDraft(draft: Draft): Promise<void> {
         createdAt: now,
       });
     }
-    await applyStock(itemId, draft.kind === "stock_in" ? draft.qty : -draft.qty);
+    if (draft.perUnit) await setItemPerUnit(itemId, draft.perUnit.unit, draft.perUnit.per);
+    const base = draft.baseQty ?? draft.qty;
+    await applyStock(itemId, draft.kind === "stock_in" ? base : -base);
     await putMove({
       id: uid(),
       itemId,
       direction: draft.kind === "stock_in" ? "in" : "out",
       qty: draft.qty,
       unit: draft.unit,
+      baseQty: base,
       transcript: draft.transcript,
       createdAt: now,
       undone: false,
@@ -62,5 +68,8 @@ export async function commitDraft(draft: Draft): Promise<void> {
     else await undoMove(draft.id);
     return;
   }
-  if (draft.kind === "correct") await setEntryAmount(draft.entryId, draft.to);
+  if (draft.kind === "correct") {
+    if (draft.target === "move") await setMoveQty(draft.entryId, draft.to);
+    else await setEntryAmount(draft.entryId, draft.to);
+  }
 }

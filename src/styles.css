@@ -64,12 +64,16 @@ main {
 .due-card strong { display: block; font-size: 2.6rem; letter-spacing: -0.04em; line-height: 1.05; }
 .due-card span, .stat-grid small { color: var(--muted); }
 
+/* Full-width push-to-talk: tap to start and stop, or hold and release. */
 .mic {
-  width: 168px;
+  width: 100%;
   height: 168px;
-  margin: 8px auto 0;
+  margin: 8px 0 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 32px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
   color: white;
   background: radial-gradient(circle at 35% 30%, #e07a3d, var(--saffron) 68%);
   box-shadow: 0 10px 0 #6b240c, 0 22px 36px rgba(154, 52, 18, 0.28);
@@ -80,7 +84,8 @@ main {
   gap: 4px;
 }
 .mic svg { width: 46px; height: 46px; }
-.mic span { font-size: 0.95rem; font-weight: 700; max-width: 9rem; }
+.mic svg { width: 54px; height: 54px; }
+.mic span { font-size: 1.25rem; font-weight: 800; }
 .mic:active, .mic.is-listening {
   transform: translateY(6px);
   box-shadow: 0 4px 0 #6b240c, 0 10px 20px rgba(154, 52, 18, 0.25);
@@ -272,3 +277,35 @@ textarea, input {
 @media (prefers-reduced-motion: reduce) {
   .mic, .mic.is-listening { transition: none; transform: none; }
 }
+
+/* Added: spec gaps */
+.partial.heard-big { font-size: 1.35rem; font-weight: 700; }
+.partial small { display: block; font-size: 0.85rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.last-saved {
+  background: #ecfdf3;
+  color: var(--green);
+  border-radius: 14px;
+  padding: 10px 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chips-4 { grid-template-columns: repeat(2, 1fr); }
+.notes .list li { flex-wrap: wrap; }
+.note-actions { display: flex; gap: 6px; }
+.note-actions .btn { min-height: 44px; padding: 6px 10px; }
+.check { display: flex; flex-direction: column; gap: 8px; }
+.check h2 { font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+.check h2 small { color: var(--muted); font-weight: 700; margin-left: auto; }
+.dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.dot-low { background: var(--rose); }
+.dot-slow { background: #7c3aed; }
+.dot-due { background: var(--saffron); }
+.due-row { flex-wrap: wrap; }
+.due-row .remind { width: 100%; min-height: 48px; }
+.low-tag { display: block; font-style: normal; font-size: 0.75rem; color: var(--rose); text-align: right; }
+.icon-btn.is-listening { outline: 4px solid rgba(194, 65, 12, 0.35); }
+.sheet .btn-row { flex-wrap: wrap; }
+.sheet .btn-row .btn { min-width: 30%; }
+.btn:disabled { opacity: 0.45; cursor: default; }

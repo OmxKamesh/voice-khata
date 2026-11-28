@@ -26,7 +26,7 @@ export function buildDemo(now = Date.now()): Snapshot {
     ],
     items: [
       item("i-maggi", "Maggi", "packet", 24, 6, at(-12, 8)),
-      item("i-parle", "Parle-G", "packet", 4, 8, at(-12, 8)),
+      item("i-parle", "Parle-G", "packet", 4, 8, at(-12, 8), { carton: 24 }),
       item("i-atta", "Atta", "kilo", 3, 5, at(-12, 8)),
       item("i-doodh", "Amul Doodh", "packet", 10, 4, at(-12, 8)),
       item("i-surf", "Surf", "packet", 1, 3, at(-12, 8)),
@@ -52,8 +52,8 @@ function entry(
   return { id, customerId, kind, amount, note, transcript: "demo", createdAt, undone: false };
 }
 
-function item(id: string, name: string, unit: string, qty: number, lowAt: number, createdAt: number) {
-  return { id, name, unit, qty, lowAt, createdAt };
+function item(id: string, name: string, unit: string, qty: number, lowAt: number, createdAt: number, perUnit?: Record<string, number>) {
+  return { id, name, unit, qty, lowAt, createdAt, ...(perUnit ? { perUnit } : {}) };
 }
 
 function move(

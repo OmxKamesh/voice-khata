@@ -9,6 +9,12 @@ const LANGS: { id: Lang; label: string }[] = [
 
 export function Settings({
   lang,
+  langMode,
+  speakOn,
+  canReplay,
+  onLangMode,
+  onSpeakOn,
+  onReplay,
   shop,
   typed,
   sarvamReady,
@@ -21,12 +27,18 @@ export function Settings({
   onClear,
 }: {
   lang: Lang;
+  langMode: Lang | "auto";
+  speakOn: boolean;
+  canReplay: boolean;
+  onLangMode: (mode: Lang | "auto") => void;
+  onSpeakOn: (on: boolean) => void;
+  onReplay: () => void;
   shop: string;
   typed: boolean;
   sarvamReady: boolean;
   preferSarvam: boolean;
   onShop: (value: string) => void;
-  onLang: (lang: Lang) => void;
+  onLang?: (lang: Lang) => void;
   onTyped: (on: boolean) => void;
   onSarvam: (on: boolean) => void;
   onDemo: () => void;
@@ -42,19 +54,50 @@ export function Settings({
         <input value={shop} onChange={(event) => onShop(event.target.value)} data-testid="shop-name" />
       </label>
       <p className="section-label">{t(lang, "language")}</p>
-      <div className="chips">
+      <div className="chips chips-4">
+        <button
+          type="button"
+          className={langMode === "auto" ? "chip on" : "chip"}
+          aria-pressed={langMode === "auto"}
+          data-testid="lang-auto"
+          onClick={() => onLangMode("auto")}
+        >
+          {t(lang, "auto")}
+        </button>
         {LANGS.map((item) => (
           <button
             key={item.id}
             type="button"
-            className={lang === item.id ? "chip on" : "chip"}
-            aria-pressed={lang === item.id}
-            onClick={() => onLang(item.id)}
+            className={langMode === item.id ? "chip on" : "chip"}
+            aria-pressed={langMode === item.id}
+            onClick={() => {
+              onLangMode(item.id);
+              onLang?.(item.id);
+            }}
           >
             {item.label}
           </button>
         ))}
       </div>
+      {langMode === "auto" ? <p className="hint">{t(lang, "autoHelp")}</p> : null}
+
+      <button
+        type="button"
+        className={speakOn ? "toggle on" : "toggle"}
+        aria-pressed={speakOn}
+        data-testid="speak-toggle"
+        onClick={() => onSpeakOn(!speakOn)}
+      >
+        <span>
+          <strong>{t(lang, "voiceOn")}</strong>
+          <small>{t(lang, "voiceOnHelp")}</small>
+        </span>
+        <i />
+      </button>
+
+      <button type="button" className="btn ghost wide" data-testid="replay" disabled={!canReplay} onClick={onReplay}>
+        ↻ {t(lang, "replay")}
+      </button>
 
       <button
         type="button"

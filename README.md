@@ -6,6 +6,19 @@ Built for the Scaler × Wispr Flow Hackathon, Round 2. Theme: **Livelihoods and 
 
 The phone is the source of truth. The ledger lives in IndexedDB and the app is a mobile-first PWA, so the counter keeps working when the network does not.
 
+## How this was built
+
+- **Base code:** provided to the team as a zip (Voice Khata source). It is pushed here as it was received, together with the changes below.
+- **Changes after that**, made with AI coding assistance and tested by the team against `product-spec-full.txt`:
+  - All eight utterances from the spec are understood (the base parser handled two), with Devanagari and Bengali versions in the tests.
+  - The confirmation repeats the amount in digits and words, flags new customers and very large amounts, and listens for "haan" by itself.
+  - While a confirmation is open, a second voice or an unrelated line is ignored. "nahi, 500" corrects the amount.
+  - Cartons are converted to packets when the pack size is known; otherwise the app asks once.
+  - The morning briefing adds slow-moving stock and days owed, with a WhatsApp reminder per customer.
+  - Retry, two short guesses, and the "kaunsa?" fallback when a line is not understood.
+  - Offline voice notes.
+  - Khata and Stock speak when opened; Settings adds auto language, voice on/off and replay of the last confirmation.
+
 ## Quick start
 
 ```bash
@@ -41,12 +54,12 @@ The dev server runs at `http://localhost:4179`. `npm start` serves a production 
 
 ## Screens
 
-- **Home** — total due, a large push-to-talk button, and three chips: Udhaar, Payment, Stock.
-- **Confirmation sheet** — one spoken sentence, then Haan or Nahi. Nothing is saved before that.
-- **Khata** — who owes what, and each customer's entries.
-- **Stock** — quantities, low-stock marks, and recent in/out.
-- **Morning briefing** — yesterday, today, total due, top seller, low stock. Read aloud, or open a `wa.me` link / the phone share sheet. There is no WhatsApp API.
-- **Settings** — shop name, language (`hi-IN`, `bn-IN`, `en-IN`), demo shop, erase, and the typed-input toggle.
+- **Home** — total due, a full-width push-to-talk button (tap to start and stop, or hold and release), a large "I heard…" line, the last saved entry in one line, and three chips: **Udhaar likho**, **Stock update**, **Subah ki briefing**.
+- **Confirmation sheet** — one spoken sentence that repeats the amount in digits and words ("450, char sau pachaas"), then the app listens for **haan**. Haan / Nahi / Badlo buttons are there too. Nothing is saved before a yes.
+- **Khata** — customers with running balance and last date. Opening a name speaks the balance and the last two entries.
+- **Stock** — item, quantity, last in / last out, pack size. Opening an item speaks the quantity and whether it is running low.
+- **Morning briefing** — play button, then a checklist: **reorder** (about to run out), **slow items** (sold 1 or less in 7 days, could be discounted) and **money due** with days since last payment. Each name has **Send WhatsApp reminder**, which opens the phone's share sheet or WhatsApp with a prefilled message. There is no WhatsApp API.
+- **Settings** — shop name, language (**Auto / mixed**, Hindi, Bengali, English), voice replies on/off, **play last confirmation again**, typed-input toggle, Sarvam toggle, demo shop, erase.
 
 Typed input is off until you turn it on under Settings (“Type instead of the mic”). Voice stays the primary path. Judges can use the toggle when a microphone is not available.
 
@@ -107,6 +120,17 @@ Amounts understand shop speech, including **saadhe char sau** (450), **do hazaar
 - `আজকে সবচেয়ে বেশি কী বিক্রি হয়েছে`
 - `কার কার টাকা বাকি`
 
+**The eight lines from the product spec** (all tested)
+
+- `Ramesh ji ko 450 rupaye ka saman udhaar diya.`
+- `Ramesh ji ne 200 rupaye vapas kiye.`
+- `Parle-G ke 10 carton aaye.` (10 carton = 240 packet when the pack size is known; otherwise it asks "Ek carton mein kitne packet?")
+- `Parle-G ke 4 packets bik gaye.`
+- `Is hafte sabse zyada kya bika?`
+- `Kiska paisa baaki hai?`
+- `Subah ki briefing sunao.`
+- `Last wali entry hatao` / `Galat hai, 350 kar do.`
+
 **Undo, correct, yes, no**
 
 - `undo` / `pichla entry hata do` / `galat ho gaya wapas karo`
@@ -117,10 +141,14 @@ Amounts understand shop speech, including **saadhe char sau** (450), **do hazaar
 
 **When it will not guess**
 
-- No name, or no amount: it asks you to say the line again. It does not invent a figure.
-- Two customers share a name (`Ramesh Gupta` and `Ramesh Yadav`): it asks which one.
-- A name that is not in the khata: the confirmation says it is a new customer, and waits.
-- Noise (`asdf qwerty`): “Samajh nahi aaya. Dobara boliye.”
+- No name, amount, item or quantity: it asks one short question and listens.
+- Not understood: first "Main dobara sun lu?" and it listens again, with up to two short guesses (for example "Ramesh · ₹300 Udhaar?" / "Ramesh · ₹300 Payment?"). After a second miss: "Abhi samajh nahi aaya. Udhaar, payment, stock, ya briefing — kaunsa?" and it waits.
+- Two customers share a name (`Ramesh Gupta` and `Ramesh Yadav`): it speaks both names and asks which one. You can answer by voice.
+- A name that is not in the khata: "Anil naya customer hai, … save karun?"
+- A very large amount (₹20,000 or more) or quantity (500 or more): it says so before asking.
+- While a confirmation is open, only haan, nahi or a corrected number count ("nahi, 500"). Another voice or an unrelated line is ignored and it asks "Haan ya nahi boliye" once.
+- Empty ledger: "Kiska paisa baaki hai?" says there are no entries yet and invites the first one. It never invents a name or a balance.
+- No network: Chrome's speech-to-text needs a connection. When the phone is offline, the mic records a **voice note** and keeps it on the phone. Back online, with Sarvam it is transcribed and confirmed; without Sarvam the app plays the note and asks the owner to say it again.
 
 ## Demo script (about 3 minutes)
 
@@ -147,6 +175,7 @@ npm test
 
 ## Limitations
 
+- **Auto / mixed language** replies in the language of what was heard. With Sarvam on, Sarvam detects Hindi, Bengali or English for each line by itself. Without Sarvam, Chrome's speech-to-text listens in one language at a time: Hindi (which also catches Hinglish and Indian English) unless you pick বাংলা in Settings.
 - The parser covers the command list above, including mixed Hindi-English and Bengali shop speech. It is not a general conversation model.
 - Listening in Chrome needs the browser speech service. Saving, reading the khata, and the typed fallback work offline after the app has loaded once.
 - There is no multi-phone sync. Export is the morning briefing on WhatsApp, opened by the shopkeeper.
