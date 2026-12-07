@@ -12,6 +12,7 @@ import {
   noteReplayLine,
   noteSavedLine,
   packQuestion,
+  reminderMessage,
   retryLine,
   yesNoLine,
 } from "./copy";
@@ -33,7 +34,12 @@ import { parseUtterance } from "./parser/parse";
 import { Briefing } from "./screens/Briefing";
 import { Guide, type GuideStep } from "./screens/Guide";
 import { guideDone, guideIntro, guideMore, guideNoMore, guideProblems, guideQuestion } from "./guide";
+import { freshInterview, interviewSavedLine, interviewSay, reduceInterview, type InterviewState, type Pain } from "./interview";
+import { applyInterview } from "./setupInterview";
+import { nextSuggestion, suggestions, type Suggestion } from "./suggest";
+import { DEMO_STEPS, type DemoStep } from "./demoScript";
 import { Home, type ChipKind } from "./screens/Home";
+import { Interview } from "./screens/Interview";
 import { Khata } from "./screens/Khata";
 import { Settings } from "./screens/Settings";
 import { Stock } from "./screens/Stock";
@@ -77,6 +83,10 @@ export function App() {
   const [speechOk, setSpeechOk] = useState(true);
   const [toast, setToast] = useState("");
   const [guide, setGuide] = useState<GuideStep | null>(null);
+  const [interview, setInterviewState] = useState<InterviewState | null>(null);
+  const [suggest, setSuggest] = useState<Suggestion | null>(null);
+  const [demoOn, setDemoOn] = useState(false);
+  const [painPrefer, setPainPrefer] = useState<Pain | "">(() => (localRead("vk-pain") as Pain | null) || "");
   const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
 
   const stopRef = useRef<{ stop: () => void } | null>(null);
@@ -88,6 +98,19 @@ export function App() {
   const bargeRef = useRef(0);
   const lastSpokenRef = useRef<{ text: string; lang: Lang } | null>(null);
   const noteModeRef = useRef(false);
+  const interviewRef = useRef<InterviewState | null>(null);
+  const demoModeRef = useRef(false);
+  const suggestListenRef = useRef(false);
+  const speakChain = useRef<Promise<void>>(Promise.resolve());
+  const suggestRef = useRef<Suggestion | null>(null);
+  const langRef = useRef<Lang>("hi-IN");
+  const painRef = useRef<Pain | "">(painPrefer);
+  painRef.current = painPrefer;
+
+  function setInterview(next: InterviewState | null) {
+    interviewRef.current = next;
+    setInterviewState(next);
+  }
 
   function setPending(next: Pending | null) {
     pendingRef.current = next;
@@ -97,12 +120,26 @@ export function App() {
   useEffect(() => {
     loadSnapshot()
       .then((loaded) => {
+        snapRef.current = loaded;
         setSnap(loaded);
-        // First open: guide the shopkeeper before waiting for a command.
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("demo") === "1") {
+          localWrite("vk-guided", "1");
+          void runDemo();
+          return;
+        }
+        const empty = loaded.customers.length === 0 && loaded.items.length === 0 && loaded.entries.length === 0;
+        if (params.get("interview") === "1" || (empty && localRead("vk-interviewed") !== "1")) {
+          localWrite("vk-guided", "1");
+          setInterview(freshInterview(loaded.shopName));
+          return;
+        }
         if (localRead("vk-guided") !== "1") {
           localWrite("vk-guided", "1");
           setGuide({ step: "intro" });
+          return;
         }
+        refreshSuggestion(loaded, true);
       })
       .catch(() => setToast("Khata nahi khula."));
     void listNotes().then(setNotes).catch(() => undefined);
@@ -130,6 +167,7 @@ export function App() {
   const useSarvam = preferSarvam && sarvamReady;
   const lang: Lang = langMode === "auto" ? replyLang : langMode;
   const listenLang: Lang = langMode === "auto" ? (replyLang === "bn-IN" ? "bn-IN" : "hi-IN") : langMode;
+  langRef.current = lang;
   const stats = shopStats(snap);
   const guideProblemList = guideProblems(snap, lang);
 
@@ -147,6 +185,28 @@ export function App() {
     void say(text, lang);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guideKey]);
+
+  const interviewKey = interview
+    ? `${interview.phase}:${interview.draft.proposedShop ?? ""}:${interview.draft.pendingDebt?.amount ?? ""}:${interview.draft.debts.length}:${interview.draft.items.length}`
+    : "";
+  useEffect(() => {
+    if (!interview) return;
+    const phase = interview.phase;
+    const text = interviewSay(interview, lang);
+    let cancelled = false;
+    void (async () => {
+      await say(text, lang);
+      if (cancelled || demoModeRef.current) return;
+      await delay(280);
+      if (cancelled || interviewRef.current?.phase !== phase) return;
+      startListening("", true);
+    })();
+    return () => {
+      cancelled = true;
+      stopListening();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interviewKey]);
 
   function closeGuide(spoken?: "done" | "nomore") {
     stopSpeaking();
@@ -169,13 +229,19 @@ export function App() {
     if (!text) return;
     lastSpokenRef.current = { text, lang: voiceLang };
     if (!speakOn) return;
-    await speak(text, voiceLang, useSarvam);
+    const job = speak(text, voiceLang, useSarvam).then(() => undefined);
+    speakChain.current = job.catch(() => undefined);
+    await speakChain.current;
   }
 
   /** Speak, then open the mic for the answer if the same question is still on screen. */
   async function ask(text: string, voiceLang: Lang, still: Pending) {
     await say(text, voiceLang);
-    if (pendingRef.current === still) startListening();
+    if (demoModeRef.current || interviewRef.current) return;
+    if (pendingRef.current === still) {
+      await delay(280);
+      if (pendingRef.current === still && !demoModeRef.current && !interviewRef.current) startListening();
+    }
   }
 
   function openResult(result: Pending, voiceLang: Lang = lang) {
@@ -210,6 +276,34 @@ export function App() {
   }
 
   function onHeard(text: string, alternatives: string[] = [], detected?: Lang) {
+    if (interviewRef.current) {
+      const next = reduceInterview(interviewRef.current, { type: "hear", text });
+      setPartial(text);
+      if (next.phase === "done") {
+        void finishInterview(next);
+        return;
+      }
+      if (next.phase === "cancelled") {
+        closeInterview();
+        return;
+      }
+      setInterview(next);
+      return;
+    }
+    if (suggestListenRef.current && !pendingRef.current) {
+      const answer = confirmAnswer(text);
+      if (answer.type === "yes") {
+        suggestListenRef.current = false;
+        acceptSuggestion();
+        return;
+      }
+      if (answer.type === "no") {
+        suggestListenRef.current = false;
+        dismissSuggestion();
+        return;
+      }
+      suggestListenRef.current = false;
+    }
     const current = snapRef.current;
     const p = pendingRef.current;
     const voiceLang = heardLang(text, detected);
@@ -285,13 +379,22 @@ export function App() {
     stopListening();
     await commitDraft(draftToSave, voiceLang);
     const next = await loadSnapshot();
+    snapRef.current = next;
     setSnap(next);
     const key = draftToSave.kind === "undo" ? "hataDiya" : draftToSave.kind === "correct" ? "theekKiya" : "likhLiya";
     const line = savedSummary(draftToSave, voiceLang);
     setLastSaved(line);
     localWrite("vk-last", line);
     setToast(t(voiceLang, key));
-    void say(t(voiceLang, key), voiceLang);
+    if (!demoModeRef.current) {
+      const suggestion = nextSuggestion(next, voiceLang, Date.now(), painRef.current || undefined);
+      suggestRef.current = suggestion;
+      setSuggest(suggestion);
+      const follow = suggestion.kind === "ok" ? "" : ` ${suggestion.say}`;
+      void say(`${t(voiceLang, key)}.${follow}`, voiceLang).then(() => {
+        if (suggestion.kind !== "ok") armSuggestListen();
+      });
+    }
     setScreen(draftToSave.kind === "stock_in" || draftToSave.kind === "stock_out" ? "stock" : "home");
   }
 
@@ -302,12 +405,12 @@ export function App() {
     setListening(false);
   }
 
-  function startListening(hint = "") {
+  function startListening(hint = "", quiet = false) {
     if (stopRef.current) return;
     stopSpeaking();
     setPartial(hint);
     setListening(true);
-    if (navigator.vibrate) navigator.vibrate(12);
+    if (navigator.vibrate && navigator.userActivation?.isActive) navigator.vibrate(12);
     window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => stopListening(), LISTEN_MS);
 
@@ -335,28 +438,54 @@ export function App() {
       const handle = startSarvamRecording(async (blob) => {
         setListening(false);
         stopRef.current = null;
-        if (!blob.size) {
-          setSpeechOk(false);
+        window.clearTimeout(timerRef.current);
+        let text = "";
+        let detected: Lang | undefined;
+        if (blob.size) {
+          try {
+            const heard = await transcribeWithSarvam(blob, langMode === "auto" ? "unknown" : listenLang);
+            text = heard.text;
+            detected = heard.lang;
+          } catch {
+            text = "";
+          }
+        }
+        if (text) {
+          setPartial(text);
+          onHeard(text, [], detected);
           return;
         }
-        try {
-          const heard = await transcribeWithSarvam(blob, langMode === "auto" ? "unknown" : listenLang);
-          if (heard.text) {
-            setPartial(heard.text);
-            onHeard(heard.text, [], heard.lang);
-          }
-        } catch {
-          setToast(t(lang, "sarvamFailed"));
-        }
+        beginBrowserListen(langRef.current === "en-IN" ? "Sarvam missed that. The browser is listening." : "Sarvam nahi chala, browser sun raha hai.", quiet);
       });
       if (!handle) {
-        setListening(false);
-        setSpeechOk(false);
+        beginBrowserListen(undefined, quiet);
         return;
       }
       stopRef.current = handle;
       return;
     }
+    beginBrowserListen(undefined, quiet);
+  }
+
+  function beginBrowserListen(notice?: string, quiet = false) {
+    if (!canListen()) {
+      setListening(false);
+      setSpeechOk(false);
+      if (!quiet) {
+        setToast(
+          langRef.current === "en-IN"
+            ? "Allow the microphone in Chrome: the lock icon, then Microphone, Allow."
+            : "Chrome mein mic allow kijiye: lock icon, phir Microphone, Allow.",
+        );
+      }
+      return;
+    }
+    if (notice) setToast(notice);
+    if (stopRef.current) return;
+    stopSpeaking();
+    setListening(true);
+    window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => stopListening(), LISTEN_MS);
     stopRef.current = startListen(listenLang, {
       onPartial: setPartial,
       onFinal: (text, alternatives) => {
@@ -364,10 +493,17 @@ export function App() {
         onHeard(text, alternatives);
       },
       onError: (message) => {
-        if (message === "unsupported" || message === "not-allowed" || message === "service-not-allowed") setSpeechOk(false);
+        if (message === "unsupported" || message === "not-allowed" || message === "service-not-allowed") {
+          setSpeechOk(false);
+          setToast(
+            langRef.current === "en-IN"
+              ? "Allow the microphone in Chrome: the lock icon, then Microphone, Allow."
+              : "Chrome mein mic allow kijiye: lock icon, phir Microphone, Allow.",
+          );
+        }
         if (message === "network") {
           noteModeRef.current = true;
-          setToast(noteSavedLine(lang).split(".")[0]);
+          setToast(noteSavedLine(langRef.current).split(".")[0]);
         }
       },
       onEnd: () => {
@@ -384,6 +520,7 @@ export function App() {
   }
 
   function onChip(kind: ChipKind) {
+    suggestListenRef.current = false;
     if (kind === "briefing") {
       openResult({ type: "briefing" });
       return;
@@ -450,12 +587,199 @@ export function App() {
     });
   }
 
+  function refreshSuggestion(nextSnap: Snapshot, speakIt: boolean) {
+    const suggestion = nextSuggestion(nextSnap, langRef.current, Date.now(), painRef.current || undefined);
+    suggestRef.current = suggestion;
+    setSuggest(suggestion);
+    if (!speakIt || demoModeRef.current || interviewRef.current || suggestion.kind === "ok") return;
+    void say(suggestion.say, langRef.current).then(() => armSuggestListen());
+  }
+
+  function armSuggestListen() {
+    if (demoModeRef.current || interviewRef.current || pendingRef.current) return;
+    suggestListenRef.current = true;
+    void delay(280).then(() => {
+      if (suggestListenRef.current && !interviewRef.current && !pendingRef.current && !demoModeRef.current) startListening("", true);
+    });
+  }
+
+  function dismissSuggestion() {
+    suggestListenRef.current = false;
+    stopListening();
+    const current = suggestRef.current;
+    const list = suggestions(snapRef.current, langRef.current, Date.now(), painRef.current || undefined).filter((item) => item.id !== current?.id);
+    const next = list[0];
+    if (!next) {
+      suggestRef.current = null;
+      setSuggest(null);
+      return;
+    }
+    suggestRef.current = next;
+    setSuggest(next);
+    if (!demoModeRef.current && !interviewRef.current) void say(next.say, langRef.current).then(() => armSuggestListen());
+  }
+
+  function acceptSuggestion() {
+    const current = suggestRef.current;
+    suggestListenRef.current = false;
+    stopListening();
+    if (!current) return;
+    if (current.kind === "remind" && current.name) {
+      const customer = snapRef.current.customers.find((row) => row.id === current.customerId);
+      const href = `https://wa.me/?text=${encodeURIComponent(reminderMessage(snapRef.current.shopName, current.name, current.amount ?? 0, customer?.lang ?? langRef.current))}`;
+      suggestRef.current = null;
+      setSuggest(null);
+      void say(
+        langRef.current === "en-IN" ? "Opening WhatsApp. Nothing is sent until you press send." : "WhatsApp khol raha hoon. Bhejne se pehle aap send dabayenge.",
+        langRef.current,
+      );
+      window.open(href, "_blank", "noopener");
+      return;
+    }
+    if (current.kind === "reorder") {
+      suggestRef.current = null;
+      setSuggest(null);
+      onChip("stock");
+      return;
+    }
+    if (current.kind === "first") {
+      suggestRef.current = null;
+      setSuggest(null);
+      startListening(langRef.current === "en-IN" ? "Say the entry" : "Entry boliye");
+      return;
+    }
+    dismissSuggestion();
+  }
+
+  function startInterview() {
+    stopListening();
+    stopSpeaking();
+    setGuide(null);
+    setPending(null);
+    suggestListenRef.current = false;
+    setInterview(freshInterview(snapRef.current.shopName || "Meri dukaan"));
+  }
+
+  function closeInterview() {
+    stopListening();
+    stopSpeaking();
+    setInterview(null);
+    localWrite("vk-interviewed", "1");
+    localWrite("vk-guided", "1");
+    refreshSuggestion(snapRef.current, false);
+  }
+
+  async function finishInterview(state: InterviewState) {
+    setInterview(null);
+    stopListening();
+    await applyInterview(state.draft, langRef.current, snapRef.current);
+    if (state.draft.pain) {
+      setPainPrefer(state.draft.pain);
+      painRef.current = state.draft.pain;
+      localWrite("vk-pain", state.draft.pain);
+    }
+    localWrite("vk-interviewed", "1");
+    localWrite("vk-guided", "1");
+    const loaded = await loadSnapshot();
+    snapRef.current = loaded;
+    setSnap(loaded);
+    const line = interviewSavedLine(state.draft, langRef.current);
+    setToast(langRef.current === "en-IN" ? "Khata saved" : "Khata bana diya");
+    const suggestion = nextSuggestion(loaded, langRef.current, Date.now(), state.draft.pain);
+    suggestRef.current = suggestion;
+    setSuggest(suggestion);
+    await say(`${line} ${suggestion.say}`, langRef.current);
+    armSuggestListen();
+  }
+
+  function stopDemo() {
+    demoModeRef.current = false;
+    setDemoOn(false);
+    stopSpeaking();
+    stopListening();
+  }
+
+  async function runDemo() {
+    if (demoModeRef.current) return;
+    demoModeRef.current = true;
+    setDemoOn(true);
+    suggestListenRef.current = false;
+    setInterview(null);
+    setGuide(null);
+    setPending(null);
+    stopListening();
+    const seeded = await seedDemo();
+    if (!demoModeRef.current) return;
+    snapRef.current = seeded;
+    setSnap(seeded);
+    setScreen("home");
+    const voice = langRef.current;
+    for (const step of DEMO_STEPS) {
+      if (!demoModeRef.current) return;
+      if (step.type === "say" || step.type === "done") {
+        const text = demoLine(step, voice);
+        setPartial(text);
+        await raceSpeak(text, step.capMs);
+      } else if (step.type === "suggestion") {
+        const suggestion = nextSuggestion(snapRef.current, voice, Date.now(), painRef.current || undefined);
+        suggestRef.current = suggestion;
+        setSuggest(suggestion);
+        await raceSpeak(suggestion.say, step.capMs);
+      } else if (step.type === "heard") {
+        setPartial(step.text);
+        onHeard(step.text);
+        await raceSpeakChain(step.capMs);
+      } else if (step.type === "auto-yes") {
+        const pending = pendingRef.current;
+        if (pending?.type === "confirm") await save(pending.draft, voice);
+      }
+    }
+    if (!demoModeRef.current) return;
+    demoModeRef.current = false;
+    setDemoOn(false);
+  }
+
+  async function raceSpeak(text: string, capMs: number) {
+    if (!demoModeRef.current) return;
+    const job = say(text, langRef.current).catch(() => undefined);
+    const started = Date.now();
+    while (Date.now() - started < capMs) {
+      if (!demoModeRef.current) {
+        stopSpeaking();
+        return;
+      }
+      const finished = await Promise.race([job.then(() => "done" as const), delay(200).then(() => "tick" as const)]);
+      if (finished === "done") {
+        await delay(280);
+        return;
+      }
+    }
+    stopSpeaking();
+  }
+
+  async function raceSpeakChain(capMs: number) {
+    const job = speakChain.current;
+    const started = Date.now();
+    while (Date.now() - started < capMs) {
+      if (!demoModeRef.current) {
+        stopSpeaking();
+        return;
+      }
+      const finished = await Promise.race([job.then(() => "done" as const), delay(200).then(() => "tick" as const)]);
+      if (finished === "done") {
+        await delay(400);
+        return;
+      }
+    }
+    stopSpeaking();
+  }
+
   return (
     <div className="desk">
       <aside className="desk-note">
         <p className="eyebrow">Scaler × Wispr · Livelihoods</p>
         <h2>Voice Khata</h2>
-        <p>A voice-first udhaar, payment and stock ledger for a small shop. Speak, hear it back, then say haan.</p>
+        <p>Voice Khata leads. It interviews the shopkeeper, sets up the khata, then suggests the next udhaar or stock step. Speak, hear it back, then say haan.</p>
       </aside>
       <div className="phone" data-testid="app" data-entry-count={snap.entries.length}>
         <main>
@@ -487,6 +811,15 @@ export function App() {
               onPlayNote={playNote}
               onNoteAgain={(note) => void noteAgain(note)}
               onDiscardNote={(note) => void deleteNote(note.id).then(listNotes).then(setNotes)}
+              suggestion={suggest}
+              onSuggestYes={acceptSuggestion}
+              onSuggestNo={dismissSuggestion}
+              onDemo={() => {
+                if (demoModeRef.current) stopDemo();
+                else void runDemo();
+              }}
+              demoRunning={demoOn}
+              onInterview={snap.customers.length === 0 && snap.items.length === 0 && snap.entries.length === 0 ? startInterview : undefined}
             />
           ) : null}
           {screen === "khata" ? <Khata lang={lang} snap={snap} onSpeak={(text) => void say(text)} /> : null}
@@ -534,13 +867,20 @@ export function App() {
               }}
               onDemo={() => {
                 void seedDemo().then((next) => {
+                  snapRef.current = next;
                   setSnap(next);
                   setLastSaved("");
                   localWrite("vk-last", "");
                   setScreen("home");
                   setToast(t(lang, "demo"));
+                  refreshSuggestion(next, true);
                 });
               }}
+              onPlayDemo={() => {
+                if (demoModeRef.current) stopDemo();
+                else void runDemo();
+              }}
+              onInterview={startInterview}
               onClear={() => {
                 void clearKhata().then((next) => {
                   setSnap(next);
@@ -566,10 +906,10 @@ export function App() {
             if (listening) stopListening();
           }}
         />
-        {guide ? (
+        {guide && !interview ? (
           <Guide lang={lang} snap={snap} state={guide} problems={guideProblemList} onStep={setGuide} onClose={closeGuide} />
         ) : null}
-        {pending && !guide ? (
+        {pending && !guide && !interview ? (
           <PendingSheet
             pending={pending}
             snap={snap}
@@ -600,9 +940,51 @@ export function App() {
             }}
           />
         ) : null}
+        {interview ? (
+          <Interview
+            lang={lang}
+            state={interview}
+            listening={listening}
+            partial={partial}
+            onHear={(text) => onHeard(text)}
+            onYes={() => {
+              const current = interviewRef.current;
+              if (!current) return;
+              const next = reduceInterview(current, { type: "yes" });
+              if (next.phase === "done") void finishInterview(next);
+              else if (next.phase === "cancelled") closeInterview();
+              else setInterview(next);
+            }}
+            onNo={() => {
+              const current = interviewRef.current;
+              if (!current) return;
+              const next = reduceInterview(current, { type: "no" });
+              if (next.phase === "cancelled") closeInterview();
+              else setInterview(next);
+            }}
+            onSkip={() => {
+              const current = interviewRef.current;
+              if (!current) return;
+              const next = reduceInterview(current, { type: "skip" });
+              if (next.phase === "done" || next.phase === "cancelled") closeInterview();
+              else setInterview(next);
+            }}
+            onClose={() => closeInterview()}
+          />
+        ) : null}
       </div>
     </div>
   );
+}
+
+function delay(ms: number) {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+}
+
+function demoLine(step: Extract<DemoStep, { type: "say" | "done" }>, voice: Lang): string {
+  if (voice === "en-IN") return step.en;
+  if (voice === "bn-IN") return step.bn;
+  return step.hi;
 }
 
 /** One line for "Last saved" on Home. */

@@ -43,23 +43,27 @@ export function Stock({ lang, snap, onSpeak }: { lang: Lang; snap: Snapshot; onS
             );
           })}
       </ul>
-      <h2 className="section-label">{t(lang, "recent")}</h2>
-      <ul className="list">
-        {moves.map((move) => (
-          <li key={move.id}>
-            <div>
-              <strong>{names.get(move.itemId)}</strong>
-              <small>
-                {move.direction === "in" ? t(lang, "in") : t(lang, "out")} · {formatDay(move.createdAt, lang)}
-              </small>
-            </div>
-            <b>
-              {move.direction === "in" ? "+" : "−"}
-              {formatQty(move.qty)} {move.unit}
-            </b>
-          </li>
-        ))}
-      </ul>
+      {moves.length ? (
+        <>
+          <h2 className="section-label">{t(lang, "recent")}</h2>
+          <ul className="list">
+            {moves.map((move) => (
+              <li key={move.id}>
+                <div>
+                  <strong>{names.get(move.itemId)}</strong>
+                  <small>
+                    {move.direction === "in" ? t(lang, "in") : t(lang, "out")} · {formatDay(move.createdAt, lang)}
+                  </small>
+                </div>
+                <b>
+                  {move.direction === "in" ? "+" : "−"}
+                  {formatQty(move.qty)} {move.unit}
+                </b>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </section>
   );
 }

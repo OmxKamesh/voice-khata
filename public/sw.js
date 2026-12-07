@@ -1,4 +1,4 @@
-const CACHE = "voice-khata-v2";
+const CACHE = "voice-khata-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
@@ -22,6 +22,6 @@ self.addEventListener("fetch", (event) => {
         caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => undefined);
         return response;
       })
-      .catch(() => caches.match(request).then((cached) => cached || caches.match("/"))),
+      .catch(() => caches.match(request).then((cached) => cached || caches.match(new URL("./", self.registration.scope)) || caches.match("index.html")));
   );
 });

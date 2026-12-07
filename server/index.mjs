@@ -7,6 +7,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(__dirname, "../dist");
 const port = Number(process.env.PORT || 3000);
 const sarvamKey = (process.env.SARVAM_API_KEY || "").trim();
+const ttsSpeaker = (process.env.SARVAM_TTS_SPEAKER || "priya").trim().toLowerCase();
+const ttsModel = (process.env.SARVAM_TTS_MODEL || "bulbul:v3").trim();
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -103,10 +105,12 @@ const server = http.createServer(async (req, res) => {
       }
       const raw = await readBody(req, 200_000);
       const payload = JSON.parse(raw.toString("utf8") || "{}");
-      payload.model = payload.model || "bulbul:v3";
-      payload.speaker = payload.speaker || "shubh";
+      payload.model = payload.model || ttsModel;
+      payload.speaker = payload.speaker || ttsSpeaker;
       payload.language_code = payload.language_code || "hi-IN";
-      payload.pace = payload.pace || 0.95;
+      payload.pace = payload.pace || 0.92;
+      if (payload.enable_preprocessing == null) payload.enable_preprocessing = true;
+      if (payload.temperature == null) payload.temperature = 0.55;
       const upstream = await fetch("https://api.sarvam.ai/text-to-speech", {
         method: "POST",
         headers: {

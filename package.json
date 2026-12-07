@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "test": "vitest run",
-    "start": "node server/index.mjs"
+    "start": "node server/index.mjs",
+    "deploy": "bash scripts/deploy-cloudflare.sh"
   },
   "dependencies": {
     "@fontsource/noto-sans": "^5.2.5",

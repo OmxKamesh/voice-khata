@@ -25,6 +25,8 @@ export function Settings({
   onSarvam,
   onDemo,
   onClear,
+  onPlayDemo,
+  onInterview,
 }: {
   lang: Lang;
   langMode: Lang | "auto";
@@ -43,6 +45,8 @@ export function Settings({
   onSarvam: (on: boolean) => void;
   onDemo: () => void;
   onClear: () => void;
+  onPlayDemo?: () => void;
+  onInterview?: () => void;
 }) {
   return (
     <section className="screen">
@@ -131,6 +135,12 @@ export function Settings({
         {t(lang, "demo")}
       </button>
       <p className="hint">{t(lang, "demoHint")}</p>
+      <button type="button" className="btn solid wide" data-testid="demo-play-settings" onClick={onPlayDemo}>
+        {lang === "en-IN" ? "Play the 60-second demo" : "60 second demo chalao"}
+      </button>
+      <button type="button" className="btn ghost wide" data-testid="settings-interview" onClick={onInterview}>
+        {lang === "en-IN" ? "Set up the shop by voice" : "Awaaz se khata set karo"}
+      </button>
       <button type="button" className="btn danger wide" data-testid="clear-data" onClick={onClear}>
         {t(lang, "clear")}
       </button>

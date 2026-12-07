@@ -1,187 +1,86 @@
 # Voice Khata
 
-Voice Khata is a voice-first ledger for a small Indian shop: udhaar (credit), payments, and stock. The shopkeeper talks the way they already talk at the counter, in Hindi, Hinglish, Bengali or Indian English. The app reads the line back in one sentence and writes it only after a spoken **haan** or a tap.
+A shopkeeper should not have to know what to ask. Voice Khata speaks first.
 
-**Demo video:** https://youtu.be/Dba4CHOp8nM
+Most AI tools wait. Voice Khata leads: a short spoken interview (what the shop sells, who owes money, how udhaar is tracked today, what hurts), a draft the shopkeeper hears back, and a save only after **haan**. After that it keeps suggesting the next step. On the sample shop that sounds like “Ramesh ji ka 4,000 baaki hai … din se, reminder bhej doon?” A debt just spoken in the interview has no day count yet, because it was entered now.
 
-Built for the Scaler × Wispr Flow Hackathon, Round 2. Theme: **Livelihoods and small business**.
+Built by OMX Digital for the Scaler × Wispr Flow “India Runs on Voice” finale. Hindi, Hinglish, Bengali and Indian English. The ledger stays on the phone.
 
-The phone is the source of truth. The ledger lives in IndexedDB and the app is a mobile-first PWA, so the counter keeps working when the network does not.
+**Demo video of the earlier build:** https://youtu.be/Dba4CHOp8nM
 
-## How this was built
+## 60-second demo (no microphone)
 
-- **Base code:** provided to the team as a zip (Voice Khata source). It is pushed here as it was received, together with the changes below.
-- **Changes after that**, made with AI coding assistance and tested by the team against `product-spec-full.txt`:
-  - All eight utterances from the spec are understood (the base parser handled two), with Devanagari and Bengali versions in the tests.
-  - The confirmation repeats the amount in digits and words, flags new customers and very large amounts, and listens for "haan" by itself.
-  - While a confirmation is open, a second voice or an unrelated line is ignored. "nahi, 500" corrects the amount.
-  - Cartons are converted to packets when the pack size is known; otherwise the app asks once.
-  - The morning briefing adds slow-moving stock and days owed, with a WhatsApp reminder per customer.
-  - Retry, two short guesses, and the "kaunsa?" fallback when a line is not understood.
-  - Offline voice notes.
-  - Khata and Stock speak when opened; Settings adds auto language, voice on/off and replay of the last confirmation.
+This path does not use the mic, so a noisy hall cannot stall it. It loads a sample shop, speaks the next step, then writes one real entry through the same confirm-and-haan path as a spoken command. Haan is automatic. Nothing is sent on WhatsApp unless someone taps the reminder.
 
-## Quick start
+1. Open the app. Tap **60 second demo, sample shop, mic nahi**. Or open `/?demo=1`. This replaces the khata on this phone with the sample shop, then adds one entry.
+2. Listen. The card says who owes money and asks before any reminder.
+3. The app shows “Ramesh ko paanch sau ka udhaar likh do”, repeats the amount, then saves on its own.
+4. The card updates. Tap the mic only if you want to continue live.
+
+To set up an empty shop by voice instead: open `/?interview=1`, or tap **Awaaz se khata banao**. Answer by speaking, by tapping an example, or by typing if the room is loud. Each fact is repeated. The khata is written only after **Haan, bana do**.
+
+## Run
 
 ```bash
 docker compose up --build
 ```
 
-No `.env` file and no API key are required. Then open [http://localhost:3000](http://localhost:3000).
-
-Copy `.env.example` to `.env` only if you want the optional Sarvam voice:
-
-```bash
-cp .env.example .env
-# set SARVAM_API_KEY, then
-docker compose up --build
-```
-
-For local development without Docker:
+Open http://localhost:3000. No API key is required.
 
 ```bash
 npm install
 npm test
-npm run dev
+npm run dev    # http://localhost:4179
+npm start      # production build on port 3000
 ```
 
-The dev server runs at `http://localhost:4179`. `npm start` serves a production build on port 3000.
+On a phone, use Chrome. The first time, allow the microphone (lock icon → Microphone → Allow). Add to Home Screen if you want the icon. The ledger, the scripted demo and typed answers work after the app has loaded once, even if the network drops. Live speech-to-text needs a connection.
 
 ## Environment
 
+Copy `.env.example` to `.env` only for the optional Sarvam voice. Never commit a key. The browser never sees it.
+
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `SARVAM_API_KEY` | No | Optional Sarvam AI key. The Node server proxies speech-to-text and text-to-speech. The browser never sees the key. Leave it empty and the app uses the Web Speech API. |
-| `PORT` | No | Port inside the container. Defaults to `3000`, which `docker-compose.yml` publishes. |
+| `SARVAM_API_KEY` | No | Server-side Sarvam speech-to-text (`saaras:v4`) and text-to-speech. Empty: Chrome Web Speech listens and `speechSynthesis` speaks. |
+| `SARVAM_TTS_SPEAKER` | No | bulbul:v3 voice. Default `priya`. `shubh` is the other one already used in the earlier build. A bad name falls back to the browser voice. |
+| `SARVAM_TTS_MODEL` | No | Default `bulbul:v3`. |
+| `PORT` | No | Default `3000`. |
 
-## Screens
+If Sarvam returns nothing, the app listens once with the browser. If the browser has no network, the recording is kept on the phone as a voice note.
 
-- **Home** — total due, a full-width push-to-talk button (tap to start and stop, or hold and release), a large "I heard…" line, the last saved entry in one line, and three chips: **Udhaar likho**, **Stock update**, **Subah ki briefing**.
-- **Confirmation sheet** — one spoken sentence that repeats the amount in digits and words ("450, char sau pachaas"), then the app listens for **haan**. Haan / Nahi / Badlo buttons are there too. Nothing is saved before a yes.
-- **Khata** — customers with running balance and last date. Opening a name speaks the balance and the last two entries.
-- **Stock** — item, quantity, last in / last out, pack size. Opening an item speaks the quantity and whether it is running low.
-- **Morning briefing** — play button, then a checklist: **reorder** (about to run out), **slow items** (sold 1 or less in 7 days, could be discounted) and **money due** with days since last payment. Each name has **Send WhatsApp reminder**, which opens the phone's share sheet or WhatsApp with a prefilled message. There is no WhatsApp API.
-- **Settings** — shop name, language (**Auto / mixed**, Hindi, Bengali, English), voice replies on/off, **play last confirmation again**, typed-input toggle, Sarvam toggle, demo shop, erase.
+## Deploy on a free HTTPS URL
 
-Typed input is off until you turn it on under Settings (“Type instead of the mic”). Voice stays the primary path. Judges can use the toggle when a microphone is not available.
+`npm run deploy` builds, tests, and uploads to **Cloudflare Pages** (free TLS, no paid plan). The first time only the account owner can do this:
 
-## Architecture
+1. Create a free Cloudflare account.
+2. `npx wrangler login`
+3. `npm run deploy`
+4. In the Pages project **voice-khata**, set `SARVAM_API_KEY` if you want Sarvam on that URL. Leave it empty and the site still runs on the browser voice. Optional: `SARVAM_TTS_SPEAKER=priya`.
 
-One container.
+The `functions/` folder proxies Sarvam so the key stays on Cloudflare.
 
-```text
-Browser (PWA)
-  Web Speech API  ── speech-to-text (hi-IN, bn-IN, en-IN)
-  speechSynthesis ── spoken confirmation and briefing
-        │
-        │  optional, only if SARVAM_API_KEY is set
-        ▼
-  POST /api/sarvam/stt   ──►  api.sarvam.ai  (saaras:v4, translit)
-  POST /api/sarvam/tts   ──►  api.sarvam.ai  (bulbul:v3)
-        │
-        ▼
-  Rule parser (no model, deterministic)
-        │
-        ▼
-  Confirmation  ── yes / tap ──►  IndexedDB on this phone
-```
+**GitHub Pages** is the other free path. Push this repo and enable Pages with GitHub Actions (`.github/workflows/pages.yml`). That URL has no Sarvam proxy: listening uses Chrome’s Web Speech API. The scripted demo does not need either.
 
-The Node server only serves the built app and, when a key exists, proxies Sarvam. There is no database server and no account.
+There is no public URL until one of those logins is done. This environment cannot sign in as the owner.
 
-## Voice commands
+## What the counter already understands
 
-Amounts understand shop speech, including **saadhe char sau** (450), **do hazaar** (2000), **char sau pachaas** (450), dedh sau (150), dhai sau (250), paune char sau (375) and savva do sau (225). The same lines work in Devanagari and in Bengali script. `npm test` checks every sentence below.
-
-**Udhaar and payment**
+Speak naturally, hear one sentence back, say **haan**. Nothing is written before that. A second voice during a confirmation is ignored. “nahi, 500” corrects the amount.
 
 - `Ramesh ko saadhe char sau ka udhaar likh do`
 - `Sharma ji ne do hazaar diye`
-- `char sau pachaas rupaye udhaar Raju pe`
-- `Priya ko dedh sau ka chawal udhaar`
-- `रमेश को साढ़े चार सौ का उधार लिख दो`
-- `রমেশকে সাড়ে চারশো টাকা উধার`
-- `দুই হাজার টাকা দিয়েছে শর্মা`
-- `add 450 credit for Ramesh`
-- `Ramesh paid 2000`
+- `Maggi das packet aaya` / `Parle-G ke 10 carton aaye` (asks the pack size once if it does not know)
+- `is hafte sabse zyada kya bika` / `kaun kaun paise dene wale hain` / `Subah ki briefing sunao`
+- `undo` / `Last wali entry hatao`
 
-**Stock**
+The same lines are tested in Devanagari and Bengali. `npm test` is the list.
 
-- `Maggi das packet aaya`
-- `Parle-G paanch packet bika`
-- `atta do kilo stock mein jodo`
-- `Surf teen packet khatam`
-- `10 packets of Maggi came in`
-- `मैगी दस पैकेट आया`
+**Send WhatsApp reminder** opens `wa.me` with a message. It does not send by itself. There is no WhatsApp API and no price list: a slow-item suggestion tells the shopkeeper to offer a discount at the counter, and says the app does not store prices.
 
-**Questions and the morning briefing**
+## Limits
 
-- `is hafte sabse zyada kya bika`
-- `kaun kaun paise dene wale hain`
-- `Ramesh ka kitna baaki hai`
-- `aaj ka hisaab sunao` / `morning briefing`
-- `আজকে সবচেয়ে বেশি কী বিক্রি হয়েছে`
-- `কার কার টাকা বাকি`
-
-**The eight lines from the product spec** (all tested)
-
-- `Ramesh ji ko 450 rupaye ka saman udhaar diya.`
-- `Ramesh ji ne 200 rupaye vapas kiye.`
-- `Parle-G ke 10 carton aaye.` (10 carton = 240 packet when the pack size is known; otherwise it asks "Ek carton mein kitne packet?")
-- `Parle-G ke 4 packets bik gaye.`
-- `Is hafte sabse zyada kya bika?`
-- `Kiska paisa baaki hai?`
-- `Subah ki briefing sunao.`
-- `Last wali entry hatao` / `Galat hai, 350 kar do.`
-
-**Undo, correct, yes, no**
-
-- `undo` / `pichla entry hata do` / `galat ho gaya wapas karo`
-- `Ramesh ka udhaar char sau kar do`
-- `amount do hazaar nahi saadhe char sau tha`
-- `haan` / `theek hai` / `হ্যাঁ` / `ঠিক আছে`
-- `nahi` / `না`
-
-**When it will not guess**
-
-- No name, amount, item or quantity: it asks one short question and listens.
-- Not understood: first "Main dobara sun lu?" and it listens again, with up to two short guesses (for example "Ramesh · ₹300 Udhaar?" / "Ramesh · ₹300 Payment?"). After a second miss: "Abhi samajh nahi aaya. Udhaar, payment, stock, ya briefing — kaunsa?" and it waits.
-- Two customers share a name (`Ramesh Gupta` and `Ramesh Yadav`): it speaks both names and asks which one. You can answer by voice.
-- A name that is not in the khata: "Anil naya customer hai, … save karun?"
-- A very large amount (₹20,000 or more) or quantity (500 or more): it says so before asking.
-- While a confirmation is open, only haan, nahi or a corrected number count ("nahi, 500"). Another voice or an unrelated line is ignored and it asks "Haan ya nahi boliye" once.
-- Empty ledger: "Kiska paisa baaki hai?" says there are no entries yet and invites the first one. It never invents a name or a balance.
-- No network: Chrome's speech-to-text needs a connection. When the phone is offline, the mic records a **voice note** and keeps it on the phone. Back online, with Sarvam it is transcribed and confirmed; without Sarvam the app plays the note and asks the owner to say it again.
-
-## Demo script (about 3 minutes)
-
-1. Open the app. In Settings, tap **Load a demo shop**, then come back to Home. Point at the total due and the mic.
-2. Hold the story: “Ramesh took rice on credit.” Tap the mic and say `Ramesh ko saadhe char sau ka udhaar likh do`. The sheet says 450 and waits. Say `haan` or tap **Haan, likh do**.
-3. Say `Sharma ji ne do hazaar diye` and confirm the payment.
-4. Say `Maggi das packet aaya` and confirm stock in. Open Stock and show Maggi.
-5. Ask `is hafte sabse zyada kya bika`, then `kaun kaun paise dene wale hain`.
-6. Open **Hisaab**, tap **Read it out**, then **Send on WhatsApp**. The link is `wa.me` with the briefing text. Nothing is sent by itself.
-7. Say `undo` and confirm, so the last line comes off the khata.
-8. If the room is noisy, show Settings → typed input, type one line, and confirm it the same way.
-
-## Dependencies
-
-- **Web Speech API** — `SpeechRecognition` (`webkitSpeechRecognition`) for hi-IN, bn-IN and en-IN, and `speechSynthesis` for the spoken reply. No key. Chrome sends that audio to the browser’s speech service, so listening needs a network even though the ledger does not.
-- **Sarvam AI** (optional) — `saaras:v4` speech-to-text in transliteration mode, and `bulbul:v3` text-to-speech. Used only when `SARVAM_API_KEY` is set, and only from the server.
-- The parser is local and rule-based. It does not call a language model.
-
-## Tests
-
-```bash
-npm test
-```
-
-## Limitations
-
-- **Auto / mixed language** replies in the language of what was heard. With Sarvam on, Sarvam detects Hindi, Bengali or English for each line by itself. Without Sarvam, Chrome's speech-to-text listens in one language at a time: Hindi (which also catches Hinglish and Indian English) unless you pick বাংলা in Settings.
-- The parser covers the command list above, including mixed Hindi-English and Bengali shop speech. It is not a general conversation model.
-- Listening in Chrome needs the browser speech service. Saving, reading the khata, and the typed fallback work offline after the app has loaded once.
-- There is no multi-phone sync. Export is the morning briefing on WhatsApp, opened by the shopkeeper.
-
-## Guide-first (Madad)
-
-On first open the app does not wait blank. It explains what it can do (udhaar, payment, stock, questions, morning briefing, with example phrases), asks "Aapki sabse badi problem kya hai?", then states the main problem from the shop data and the next step (for example "Ramesh ka 4,450 rupaye 2 din se baaki hai. Reminder bhejein?"), and asks "Koi aur problem hai?". The **Madad** button on the home screen opens it again. The morning briefing now ends with one "Aaj ka pehla kaam" line. Logic is in `src/guide.ts`, the screen in `src/screens/Guide.tsx`, tests in `tests/guide.test.ts`. Works offline with the demo shop.
+- The interview and the suggestions are guided lines, not an open chatbot.
+- Auto language follows the line that was heard. Without Sarvam, Chrome listens in one language at a time: Hindi (which also catches Hinglish and Indian English) unless Settings is on বাংলা.
+- One phone. No account and no sync.
+- Sarvam on the public site needs the owner’s key in Cloudflare. The app does not ship a key.

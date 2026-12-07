@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { t } from "../i18n";
 import { formatINR, formatQty } from "../money";
+import type { Suggestion } from "../suggest";
 import type { Activity, ShopStats } from "../stats";
 import { formatDay } from "../time";
 import type { Lang, VoiceNote } from "../types";
@@ -34,6 +35,12 @@ export function Home({
   onPlayNote,
   onNoteAgain,
   onDiscardNote,
+  suggestion,
+  onSuggestYes,
+  onSuggestNo,
+  onDemo,
+  demoRunning,
+  onInterview,
 }: {
   lang: Lang;
   shop: string;
@@ -55,13 +62,19 @@ export function Home({
   onPlayNote: (note: VoiceNote) => void;
   onNoteAgain: (note: VoiceNote) => void;
   onDiscardNote: (note: VoiceNote) => void;
+  suggestion?: Suggestion | null;
+  onSuggestYes?: () => void;
+  onSuggestNo?: () => void;
+  onDemo?: () => void;
+  demoRunning?: boolean;
+  onInterview?: () => void;
 }) {
   // Push-to-talk: tap to start/stop, or hold and release to stop.
   const pressedAt = useRef(0);
   const startedByPress = useRef(false);
 
   return (
-    <section className="screen home">
+    <section className={suggestion ? "screen home has-suggest" : "screen home"}>
       <header className="top">
         <div>
           <p className="eyebrow">{shop}</p>
@@ -83,6 +96,31 @@ export function Home({
           {stats.low.length ? ` · ${stats.low.length} ${t(lang, "low")}` : ""}
         </span>
       </div>
+
+      {suggestion ? (
+        <div className="suggest" data-testid="suggestion">
+          <p className="eyebrow">{lang === "en-IN" ? "Next step" : lang === "bn-IN" ? "Porer kaj" : "Agla kaam"}</p>
+          <p data-testid="suggestion-say">{suggestion.say}</p>
+          <div className="btn-row">
+            <button type="button" className="btn ghost" data-testid="suggestion-no" onClick={onSuggestNo}>
+              {suggestion.noLabel}
+            </button>
+            <button type="button" className="btn solid" data-testid="suggestion-yes" onClick={onSuggestYes}>
+              {suggestion.yesLabel}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <button type="button" className="btn solid wide demo-go" data-testid="demo-play" onClick={onDemo}>
+        {demoRunning
+          ? lang === "en-IN"
+            ? "Stop the demo"
+            : "Demo roko"
+          : lang === "en-IN"
+            ? "60-second demo, sample shop, no mic"
+            : "60 second demo, sample shop, mic nahi"}
+      </button>
 
       <button
         type="button"
@@ -166,6 +204,12 @@ export function Home({
             ))}
           </ul>
         </div>
+      ) : null}
+
+      {onInterview ? (
+        <button type="button" className="btn ghost wide" data-testid="start-interview" onClick={onInterview}>
+          {lang === "en-IN" ? "Set up my shop by voice" : "Awaaz se khata banao"}
+        </button>
       ) : null}
 
       {typed ? (

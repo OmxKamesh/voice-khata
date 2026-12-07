@@ -107,11 +107,33 @@ export async function transcribeWithSarvam(blob: Blob, lang: Lang | "unknown"): 
 }
 
 /** After speech, this much quiet ends the recording (Sarvam mode and voice notes). */
-const SILENCE_MS = 1200;
+const SILENCE_MS = 1000;
+const NOISE_CALIBRATION_MS = 700;
+const MIN_SPEECH_MS = 280;
+const MAX_RECORD_MS = 12_000;
+
+/** Mic constraints for a noisy shop floor: the browser's own noise suppression, plus echo cancel so the app's voice is not transcribed back. */
+export const MIC_CONSTRAINTS: MediaTrackConstraints = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+  channelCount: 1,
+};
+
+/**
+ * Speech must clear the room's noise floor. A quiet room stays sensitive.
+ * A loud hall raises the bar so chatter does not count as an answer, and the
+ * cap keeps a shout from being required.
+ */
+export function vadThreshold(noiseFloor: number): number {
+  if (!Number.isFinite(noiseFloor) || noiseFloor <= 0) return 0.02;
+  return Math.min(0.09, Math.max(0.02, noiseFloor * 5.5));
+}
 
 /**
  * Record the mic to a Blob. Used for Sarvam speech-to-text and for offline voice notes.
- * Stops by itself about 1.2 s after the speaker goes quiet, so "haan" does not wait for a timeout.
+ * Stops by itself about a second after the speaker goes quiet, so "haan" does not wait on a long timeout.
+ * A 12 second cap stops a noisy hall from holding the mic open.
  */
 export function startSarvamRecording(onStop: (blob: Blob) => void): { stop: () => void } | null {
   if (!navigator.mediaDevices?.getUserMedia) return null;
@@ -121,9 +143,11 @@ export function startSarvamRecording(onStop: (blob: Blob) => void): { stop: () =
   let closed = false;
   let audioCtx: AudioContext | null = null;
   let vadTimer: number | undefined;
+  let maxTimer: number | undefined;
 
   const stopRecorder = () => {
     window.clearInterval(vadTimer);
+    window.clearTimeout(maxTimer);
     if (audioCtx) {
       void audioCtx.close().catch(() => undefined);
       audioCtx = null;
@@ -131,7 +155,7 @@ export function startSarvamRecording(onStop: (blob: Blob) => void): { stop: () =
     if (recorder && recorder.state !== "inactive") recorder.stop();
   };
 
-  /** Simple voice activity check: learn the room's noise for 300 ms, then wait for speech followed by quiet. */
+  /** Learn the room for a moment, then wait for speech that clears that noise, then quiet. */
   const watchSilence = (live: MediaStream) => {
     try {
       const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -152,16 +176,16 @@ export function startSarvamRecording(onStop: (blob: Blob) => void): { stop: () =
         for (let i = 0; i < buf.length; i += 1) sum += buf[i] * buf[i];
         const rms = Math.sqrt(sum / buf.length);
         const now = Date.now();
-        if (now - started < 300) {
+        if (now - started < NOISE_CALIBRATION_MS) {
           noise += rms;
           noiseSamples += 1;
           return;
         }
-        const threshold = Math.max(0.012, (noiseSamples ? noise / noiseSamples : 0) * 2.5);
+        const threshold = vadThreshold(noiseSamples ? noise / noiseSamples : 0);
         if (rms > threshold) {
           speechMs += 100;
           quietSince = 0;
-        } else if (speechMs >= 200) {
+        } else if (speechMs >= MIN_SPEECH_MS) {
           if (!quietSince) quietSince = now;
           if (now - quietSince >= SILENCE_MS) stopRecorder();
         }
@@ -172,7 +196,7 @@ export function startSarvamRecording(onStop: (blob: Blob) => void): { stop: () =
   };
 
   navigator.mediaDevices
-    .getUserMedia({ audio: true })
+    .getUserMedia({ audio: MIC_CONSTRAINTS })
     .then((live) => {
       stream = live;
       if (closed) {
@@ -186,11 +210,13 @@ export function startSarvamRecording(onStop: (blob: Blob) => void): { stop: () =
       };
       recorder.onstop = () => {
         window.clearInterval(vadTimer);
+        window.clearTimeout(maxTimer);
         live.getTracks().forEach((track) => track.stop());
         onStop(new Blob(chunks, { type: recorder?.mimeType || "audio/webm" }));
       };
       recorder.start();
       watchSilence(live);
+      maxTimer = window.setTimeout(() => stopRecorder(), MAX_RECORD_MS);
     })
     .catch(() => onStop(new Blob()));
   return {
@@ -206,8 +232,10 @@ let currentAudio: HTMLAudioElement | null = null;
 
 export function stopSpeaking() {
   if (currentAudio) {
-    currentAudio.pause();
+    const audio = currentAudio;
     currentAudio = null;
+    audio.pause();
+    audio.dispatchEvent(new Event("ended"));
   }
   if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
 }

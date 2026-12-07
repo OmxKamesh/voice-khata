@@ -6,4 +6,6 @@ services:
     environment:
       PORT: "3000"
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-priya}
+      SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-bulbul:v3}
     restart: unless-stopped

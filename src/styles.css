@@ -246,7 +246,6 @@ textarea, input {
 .pick-list { display: flex; flex-direction: column; gap: 8px; }
 .toast, .offline {
   position: absolute;
-  top: 10px;
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
@@ -258,9 +257,10 @@ textarea, input {
   text-align: center;
   font-weight: 700;
   pointer-events: none;
-  z-index: 5;
+  z-index: 25;
 }
-.offline { bottom: auto; top: 8px; background: var(--saffron); }
+.toast { bottom: calc(74px + env(safe-area-inset-bottom)); top: auto; }
+.offline { top: 8px; background: var(--saffron); }
 .about { font-size: 0.95rem; }
 
 @media (min-width: 960px) {
@@ -319,3 +319,42 @@ textarea, input {
 .guide-next small { color: var(--saffron); text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.72rem; }
 .guide-row > * { flex: 1; }
 [data-testid="guide-sheet"] { max-height: 92%; overflow: auto; }
+
+.suggest {
+  background: #fff7ed;
+  border: 2px solid var(--saffron);
+  border-radius: 22px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.suggest p:last-of-type { font-size: 1.2rem; font-weight: 800; line-height: 1.35; }
+.demo-go { min-height: 52px; }
+.home.has-suggest .mic { height: 128px; }
+.phone { padding-top: env(safe-area-inset-top); }
+main { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+
+.interview {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background:
+    radial-gradient(900px 320px at 50% -10%, #fff7ea, transparent 55%),
+    var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+  overflow: auto;
+}
+.interview-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.interview h2 { font-size: 1.45rem; line-height: 1.35; }
+.interview-type { margin-top: auto; }
+
+@media (max-height: 740px) {
+  .mic { height: 112px; }
+  .due-card strong { font-size: 2.1rem; }
+  .home.has-suggest .mic { height: 96px; }
+  main { padding-top: 12px; }
+}
