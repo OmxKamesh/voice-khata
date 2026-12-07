@@ -145,8 +145,8 @@ export function Settings({
         {t(lang, "clear")}
       </button>
       <p className="about">
-        Voice Khata keeps the ledger in this phone. Web Speech API listens and speaks with no API key. Sarvam AI is
-        optional and stays on the server.
+        Voice Khata keeps the ledger in this phone. It listens with Sarvam and speaks with Cartesia or Sarvam through
+        its own server, so no key is in the browser. Without the server, the browser's Web Speech API listens and speaks.
       </p>
     </section>
   );

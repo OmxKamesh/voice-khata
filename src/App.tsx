@@ -47,7 +47,7 @@ import { recentActivity, shopStats } from "./stats";
 import { EMPTY_SNAPSHOT, type Lang, type Snapshot, type VoiceNote } from "./types";
 import {
   canListen,
-  sarvamConfigured,
+  voiceConfig,
   speak,
   startListen,
   startSarvamRecording,
@@ -71,7 +71,7 @@ export function App() {
   const [pending, setPendingState] = useState<Pending | null>(null);
   const [typed, setTyped] = useState(() => readFlag("vk-typed"));
   const [preferSarvam, setPreferSarvam] = useState(() => localRead("vk-sarvam") !== "0");
-  const [sarvamReady, setSarvamReady] = useState(false);
+  const [voiceReady, setVoiceReady] = useState({ stt: false, tts: false });
   const [speakOn, setSpeakOnState] = useState(() => localRead("vk-speak") !== "0");
   const [langMode, setLangModeState] = useState<Lang | "auto">(() => (localRead("vk-langmode") as Lang | "auto" | null) ?? "auto");
   const [replyLang, setReplyLang] = useState<Lang>(() => (localRead("vk-replylang") as Lang | null) ?? "hi-IN");
@@ -144,7 +144,7 @@ export function App() {
       .catch(() => setToast("Khata nahi khula."));
     void listNotes().then(setNotes).catch(() => undefined);
     setSpeechOk(canListen());
-    sarvamConfigured().then(setSarvamReady);
+    voiceConfig().then(setVoiceReady);
     const on = () => {
       setOnline(true);
       noteModeRef.current = false;
@@ -164,7 +164,10 @@ export function App() {
     return () => window.clearTimeout(id);
   }, [toast]);
 
-  const useSarvam = preferSarvam && sarvamReady;
+  // Listening: Sarvam speech-to-text (saarika), then the browser. Speaking: the proxy's Cartesia/Sarvam chain, then the browser.
+  const useSarvam = preferSarvam && voiceReady.stt;
+  const useServerVoice = preferSarvam && voiceReady.tts;
+  const serverVoiceReady = voiceReady.stt || voiceReady.tts;
   const lang: Lang = langMode === "auto" ? replyLang : langMode;
   const listenLang: Lang = langMode === "auto" ? (replyLang === "bn-IN" ? "bn-IN" : "hi-IN") : langMode;
   langRef.current = lang;
@@ -229,7 +232,7 @@ export function App() {
     if (!text) return;
     lastSpokenRef.current = { text, lang: voiceLang };
     if (!speakOn) return;
-    const job = speak(text, voiceLang, useSarvam).then(() => undefined);
+    const job = speak(text, voiceLang, useServerVoice).then(() => undefined);
     speakChain.current = job.catch(() => undefined);
     await speakChain.current;
   }
@@ -846,11 +849,11 @@ export function App() {
               }}
               onReplay={() => {
                 const last = lastSpokenRef.current;
-                if (last) void speak(last.text, last.lang, useSarvam);
+                if (last) void speak(last.text, last.lang, useServerVoice);
               }}
               shop={snap.shopName}
               typed={typed}
-              sarvamReady={sarvamReady}
+              sarvamReady={serverVoiceReady}
               preferSarvam={preferSarvam}
               onShop={(value) => {
                 const next = { ...snap, shopName: value };

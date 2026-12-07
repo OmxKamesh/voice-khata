@@ -90,16 +90,25 @@ export function startListen(
 }
 
 /**
- * Sarvam speech-to-text. Pass "unknown" to let Sarvam detect Hindi, Bengali or English;
- * the detected language comes back so the reply can use the same one.
+ * Where the voice proxy lives. Empty means same origin (the Node server or Cloudflare Pages serve the app and /api).
+ * GitHub Pages is static, so a build for it can set VITE_API_BASE=https://<proxy-host> to reach the proxy elsewhere.
+ */
+const API_BASE = String(import.meta.env.VITE_API_BASE || "").replace(/\/+$/, "");
+
+export function apiUrl(path: string): string {
+  return `${API_BASE}${path}`;
+}
+
+/**
+ * Sarvam speech-to-text through the server proxy (model saarika:v2.5, set on the server).
+ * Pass "unknown" to let Sarvam detect Hindi, Bengali or English; the detected language comes back so the reply can use the same one.
  */
 export async function transcribeWithSarvam(blob: Blob, lang: Lang | "unknown"): Promise<{ text: string; lang?: Lang }> {
   const body = new FormData();
-  body.append("file", blob, "speech.webm");
-  body.append("model", "saaras:v4");
-  body.append("mode", "translit");
+  const ext = blob.type.includes("mp4") ? "mp4" : blob.type.includes("ogg") ? "ogg" : "webm";
+  body.append("file", blob, `speech.${ext}`);
   body.append("language_code", lang);
-  const res = await fetch("/api/sarvam/stt", { method: "POST", body });
+  const res = await fetch(apiUrl("/api/sarvam/stt"), { method: "POST", body });
   if (!res.ok) throw new Error("sarvam-stt");
   const data = (await res.json()) as { transcript?: string; language_code?: string };
   const detected = data.language_code === "hi-IN" || data.language_code === "bn-IN" || data.language_code === "en-IN" ? data.language_code : undefined;
@@ -229,8 +238,11 @@ export function startSarvamRecording(onStop: (blob: Blob) => void): { stop: () =
 }
 
 let currentAudio: HTMLAudioElement | null = null;
+/** Bumped whenever speaking stops or a new line starts, so a late audio response is dropped instead of played. */
+let speechToken = 0;
 
 export function stopSpeaking() {
+  speechToken += 1;
   if (currentAudio) {
     const audio = currentAudio;
     currentAudio = null;
@@ -241,35 +253,63 @@ export function stopSpeaking() {
 }
 
 /** Speak and resolve when the voice has finished, so the app can start listening for "haan" right after. */
-export async function speak(text: string, lang: Lang, useSarvam: boolean): Promise<void> {
+export async function speak(text: string, lang: Lang, useServerVoice: boolean): Promise<void> {
   if (!text) return;
   stopSpeaking();
-  if (useSarvam) {
-    try {
-      const res = await fetch("/api/sarvam/tts", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text, language_code: lang }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { audios?: string[] };
-        const b64 = data.audios?.[0];
-        if (b64) {
-          const audio = new Audio(`data:audio/wav;base64,${b64}`);
-          currentAudio = audio;
-          await new Promise<void>((resolve) => {
-            audio.onended = () => resolve();
-            audio.onerror = () => resolve();
-            audio.play().catch(() => resolve());
-          });
-          if (currentAudio === audio) currentAudio = null;
-          return;
-        }
-      }
-    } catch {
-      /* fall back to the browser voice */
-    }
+  const token = speechToken;
+  if (useServerVoice) {
+    // The proxy picks the provider: Cartesia sonic-3 then Sarvam bulbul:v3 (Bengali: Sarvam first).
+    const audio = await fetchServerSpeech(text, lang);
+    if (token !== speechToken) return;
+    if (audio && (await playAudio(audio))) return;
+    if (token !== speechToken) return;
   }
+  await speakWithBrowser(text, lang);
+}
+
+/** Ask the proxy for a spoken line. Returns null when no provider answered, so the caller uses the browser voice. */
+async function fetchServerSpeech(text: string, lang: Lang): Promise<HTMLAudioElement | null> {
+  try {
+    const res = await fetch(apiUrl("/api/tts"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text, language_code: lang }),
+    });
+    if (!res.ok) return null;
+    const type = res.headers.get("content-type") || "";
+    if (type.includes("json")) {
+      // Older proxy that returns Sarvam JSON { audios: [base64] }.
+      const data = (await res.json()) as { audios?: string[] };
+      const b64 = data.audios?.[0];
+      if (!b64) return null;
+      return new Audio(`data:audio/wav;base64,${b64}`);
+    }
+    const blob = await res.blob();
+    if (!blob.size) return null;
+    return new Audio(URL.createObjectURL(blob));
+  } catch {
+    return null;
+  }
+}
+
+async function playAudio(audio: HTMLAudioElement): Promise<boolean> {
+  currentAudio = audio;
+  const played = await new Promise<boolean>((resolve) => {
+    let started = false;
+    audio.onplaying = () => {
+      started = true;
+    };
+    audio.onended = () => resolve(true);
+    // A decode or load error before playback means nothing was heard: let the browser voice speak.
+    audio.onerror = () => resolve(started);
+    audio.play().catch(() => resolve(false));
+  });
+  if (currentAudio === audio) currentAudio = null;
+  if (audio.src.startsWith("blob:")) URL.revokeObjectURL(audio.src);
+  return played;
+}
+
+async function speakWithBrowser(text: string, lang: Lang): Promise<void> {
   if (typeof window === "undefined" || !window.speechSynthesis) return;
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = lang;
@@ -293,13 +333,16 @@ export async function speak(text: string, lang: Lang, useSarvam: boolean): Promi
   });
 }
 
-export async function sarvamConfigured(): Promise<boolean> {
+export type VoiceConfig = { stt: boolean; tts: boolean };
+
+/** Which server voices the proxy has keys for. Speech in needs Sarvam; speech out needs Cartesia or Sarvam. */
+export async function voiceConfig(): Promise<VoiceConfig> {
   try {
-    const res = await fetch("/api/config");
-    if (!res.ok) return false;
-    const data = (await res.json()) as { sarvam?: boolean };
-    return !!data.sarvam;
+    const res = await fetch(apiUrl("/api/config"));
+    if (!res.ok) return { stt: false, tts: false };
+    const data = (await res.json()) as { stt?: boolean; tts?: boolean; sarvam?: boolean };
+    return { stt: data.stt ?? !!data.sarvam, tts: data.tts ?? !!data.sarvam };
   } catch {
-    return false;
+    return { stt: false, tts: false };
   }
 }

@@ -1,8 +1,9 @@
 #!/bin/sh
-# One command to a free HTTPS URL on Cloudflare Pages.
-# The first time, the owner runs: npx wrangler login
-# Optional: in the Pages project settings, set SARVAM_API_KEY (and SARVAM_TTS_SPEAKER).
-# The key stays on Cloudflare. The browser never sees it.
+# One command to a free HTTPS URL on Cloudflare Pages (static app + /api voice proxy in functions/).
+# The first time, the account owner runs: npx wrangler login   (free Cloudflare account, email kamesh@omxdigital.ai)
+# Then set the keys as Pages secrets (they stay on Cloudflare; the browser never sees them):
+#   npx wrangler pages secret put CARTESIA_API_KEY --project-name voice-khata
+#   npx wrangler pages secret put SARVAM_API_KEY --project-name voice-khata
 set -e
 cd "$(dirname "$0")/.."
 npm test

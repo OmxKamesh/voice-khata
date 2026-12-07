@@ -36,33 +36,53 @@ npm start      # production build on port 3000
 
 On a phone, use Chrome. The first time, allow the microphone (lock icon → Microphone → Allow). Add to Home Screen if you want the icon. The ledger, the scripted demo and typed answers work after the app has loaded once, even if the network drops. Live speech-to-text needs a connection.
 
+## Voice: who listens and who speaks
+
+The app talks to voice providers only through its own small server proxy (`server/voice-api.mjs`). The same proxy runs in the Node server (`server/index.mjs`, Docker) and as Cloudflare Pages Functions (`functions/api/`). The API keys stay on the server and are never sent to the browser.
+
+| Direction | Order |
+| --- | --- |
+| **Listening** (speech to text) | Sarvam speech-to-text, model `saarika:v2.5`, then Chrome's Web Speech API. |
+| **Speaking**, Hindi / Hinglish / Indian English | Cartesia `sonic-3` (stock voice "Meera"), then Sarvam `bulbul:v3` (speaker `priya`), then the browser's `speechSynthesis`. |
+| **Speaking**, Bengali | Sarvam `bulbul:v3`, then Cartesia `sonic-3`, then the browser's `speechSynthesis`. |
+
+The proxy answers `POST /api/tts` with audio and an `x-voice-provider` header (`cartesia` or `sarvam`) so you can see which voice spoke. `GET /api/config` tells the app which keys are set, without revealing them. If a provider fails or no key is set, the next one in the chain is used, down to the browser voice. If Sarvam returns no transcript, the app listens once with the browser. Offline, a recording is kept on the phone as a voice note.
+
+Wispr Flow is not part of the app's runtime voice. It is the dictation tool used to build Voice Khata for the Scaler × Wispr Flow hackathon.
+
 ## Environment
 
-Copy `.env.example` to `.env` only for the optional Sarvam voice. Never commit a key. The browser never sees it.
+Copy `.env.example` to `.env` only to turn on the server voices. Never commit a key.
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `SARVAM_API_KEY` | No | Server-side Sarvam speech-to-text (`saaras:v4`) and text-to-speech. Empty: Chrome Web Speech listens and `speechSynthesis` speaks. |
-| `SARVAM_TTS_SPEAKER` | No | bulbul:v3 voice. Default `priya`. `shubh` is the other one already used in the earlier build. A bad name falls back to the browser voice. |
-| `SARVAM_TTS_MODEL` | No | Default `bulbul:v3`. |
+| `CARTESIA_API_KEY` | No | Cartesia text-to-speech (`sonic-3`). |
+| `CARTESIA_VOICE_ID` | No | Cartesia stock voice id. Default: Meera, a friendly Hindi female voice. |
+| `SARVAM_API_KEY` | No | Sarvam speech-to-text (`saarika:v2.5`) and text-to-speech (`bulbul:v3`). |
+| `SARVAM_TTS_SPEAKER` | No | bulbul:v3 speaker. Default `priya`. |
+| `SARVAM_TTS_MODEL` | No | Default `bulbul:v3`. `bulbul:v2` is retired, so the proxy ignores it. |
+| `SARVAM_STT_MODEL` | No | Default `saarika:v2.5`. |
+| `ALLOWED_ORIGINS` | No | Extra browser origins allowed to call `/api`, comma separated. `https://omxkamesh.github.io` and localhost are allowed already. |
 | `PORT` | No | Default `3000`. |
 
-If Sarvam returns nothing, the app listens once with the browser. If the browser has no network, the recording is kept on the phone as a voice note.
+With the Node server, pass the keys from files without printing them, for example:
 
-## Deploy on a free HTTPS URL
+```bash
+docker compose --env-file .env up --build
+```
 
-`npm run deploy` builds, tests, and uploads to **Cloudflare Pages** (free TLS, no paid plan). The first time only the account owner can do this:
+## Where it is hosted
 
-1. Create a free Cloudflare account.
-2. `npx wrangler login`
-3. `npm run deploy`
-4. In the Pages project **voice-khata**, set `SARVAM_API_KEY` if you want Sarvam on that URL. Leave it empty and the site still runs on the browser voice. Optional: `SARVAM_TTS_SPEAKER=priya`.
+- **GitHub Pages (live, static):** https://omxkamesh.github.io/voice-khata/ is built from the `gh-pages` branch. GitHub Pages cannot run the proxy, so on this URL listening and speaking use the browser's Web Speech API unless the build points at a proxy (`VITE_API_BASE=https://<proxy-host>`).
+- **Cloudflare Pages (app + proxy on one free HTTPS URL):** `functions/` holds the proxy. Deploying needs a free Cloudflare account:
+  1. `npx wrangler login` (sign in or sign up with kamesh@omxdigital.ai)
+  2. `npm run deploy`
+  3. `npx wrangler pages secret put CARTESIA_API_KEY --project-name voice-khata`
+  4. `npx wrangler pages secret put SARVAM_API_KEY --project-name voice-khata`
+  5. `npm run deploy` again so the new deployment picks up the secrets.
 
-The `functions/` folder proxies Sarvam so the key stays on Cloudflare.
-
-**GitHub Pages** is the other free path. Push this repo and enable Pages with GitHub Actions (`.github/workflows/pages.yml`). That URL has no Sarvam proxy: listening uses Chrome’s Web Speech API. The scripted demo does not need either.
-
-There is no public URL until one of those logins is done. This environment cannot sign in as the owner.
+  To check it: `curl -s https://voice-khata.pages.dev/api/config` and
+  `curl -s -D - -o out.wav -X POST https://voice-khata.pages.dev/api/tts -H 'content-type: application/json' -d '{"text":"Namaste ji","language_code":"hi-IN"}'` should show `x-voice-provider: cartesia`.
 
 ## What the counter already understands
 
@@ -83,4 +103,4 @@ The same lines are tested in Devanagari and Bengali. `npm test` is the list.
 - The interview and the suggestions are guided lines, not an open chatbot.
 - Auto language follows the line that was heard. Without Sarvam, Chrome listens in one language at a time: Hindi (which also catches Hinglish and Indian English) unless Settings is on বাংলা.
 - One phone. No account and no sync.
-- Sarvam on the public site needs the owner’s key in Cloudflare. The app does not ship a key.
+- The server voices (Cartesia, Sarvam) on a public URL need the keys set on a host that can run the proxy, such as Cloudflare Pages. The app does not ship a key.

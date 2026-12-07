@@ -1,4 +1,4 @@
-const CACHE = "voice-khata-v3";
+const CACHE = "voice-khata-v4";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
