@@ -9,7 +9,10 @@
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "test": "vitest run",
     "start": "node server/index.mjs",
-    "deploy": "bash scripts/deploy-cloudflare.sh"
+    "deploy": "bash scripts/deploy-cloudflare.sh",
+    "twilio:build": "bash scripts/build-twilio.sh",
+    "twilio:start": "npm run twilio:build && node dist-twilio/server.mjs",
+    "twilio:sim": "npm run twilio:build && node dist-twilio/simulate.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans": "^5.2.5",
@@ -17,7 +20,8 @@
     "@fontsource/noto-sans-devanagari": "^5.2.5",
     "idb": "^8.0.3",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/react": "^19.1.2",
